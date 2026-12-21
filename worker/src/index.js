@@ -32,7 +32,7 @@ async function syncRecentGarmin(user,token,env,request){
  const start=Number.isInteger(body.start)&&body.start>=0?body.start:0;
  let cutoff=String(body.cutoff||"");
  if(!cutoff){
-  const latestResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=started_at&source=eq.garmin&order=started_at.desc&limit=1`,{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`}});
+  const latestResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=started_at&user_id=eq.${user.id}&source=eq.garmin&order=started_at.desc&limit=1`,{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`}});
   if(!latestResponse.ok)return json({error:"sync_watermark_read_failed",status:latestResponse.status},502);
   const latest=(await latestResponse.json())?.[0];
   if(!latest?.started_at)return json({error:"full_import_required",message:"Noch keine Garmin-Aktivitäten vorhanden. Bitte einmalig die gesamte Historie importieren."},409);
