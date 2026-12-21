@@ -73,14 +73,20 @@ $('#garmin-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-import'),status=$('#garmin-status'),message=$('#garmin-message');
  if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}
  if(!cfg.apiBaseUrl){message.textContent='Worker-URL fehlt.';return;}
- button.disabled=true;button.textContent='Import läuft …';status.textContent='Verbinde …';message.textContent='Garmin wird kontaktiert. Das kann einen Moment dauern.';
+ button.disabled=true;button.textContent='Import läuft …';status.textContent='Verbunden';message.textContent='Garmin-Historie wird seitenweise importiert. Bitte die App geöffnet lassen.';
  try{
-  const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/import',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
-  const result=await response.json();
-  if(!response.ok){status.textContent='Import fehlgeschlagen';message.textContent='Fehler: '+(result.error||response.status)+(result.status?' ('+result.status+')':'')+(result.detail?' – '+result.detail:'');return;}
-  status.textContent='Verbunden';message.textContent=result.message||((result.imported||0)+' Aktivitäten importiert.');
+  let start=0,total=0,pages=0,done=false;
+  while(!done&&pages<100){
+   const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/import',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({start})});
+   const result=await response.json();
+   if(!response.ok)throw new Error((result.error||response.status)+(result.status?' ('+result.status+')':'')+(result.detail?' – '+result.detail:''));
+   total+=result.imported||0;start=result.nextStart;done=!!result.done;pages++;
+   message.textContent=done?`Import abgeschlossen. ${total} Aktivitäten in ${pages} Abschnitten synchronisiert.`:`${start} Garmin-Aktivitäten geprüft, ${total} gespeichert/aktualisiert …`;
+  }
+  status.textContent=done?'Import abgeschlossen':'Import pausiert';
+  if(!done)message.textContent+=' Tippe erneut auf Importieren, um fortzufahren.';
   await Promise.all([loadActivities(),loadDashboard()]);
- }catch(e){status.textContent='Verbindungsfehler';message.textContent=e.message||'Unbekannter Fehler';}
- finally{button.disabled=false;button.textContent='Garmin-Aktivitäten importieren';}
+ }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
+ finally{button.disabled=false;button.textContent='Garmin-Historie importieren';}
 });
 loadActivities();
