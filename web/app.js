@@ -151,9 +151,9 @@ function markdownToHtml(markdown){
 function coachChart(title,field,rows,unit){
  const max=Math.max(1,...rows.map(x=>Number(x[field])||0));
  return '<section class="chart-card"><h4>'+title+'</h4><div class="chart-bars">'+rows.map(x=>{
-  const v=Number(x[field])||0,pct=Math.max(v>0?4:0,v/max*100),label=String(x.week_start||'').slice(5).replace('-','.');
+  const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=String(x.week_start||'').slice(5).replace('-','.');
   return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
- }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag</p></section>';
+ }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag · Balkenhöhe relativ zum Höchstwert</p></section>';
 }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
@@ -161,7 +161,7 @@ function renderCoachReport(output,result){
  if(rows.length){
   html+='<div class="report-summary"><div><span>Zeitraum</span><strong>12 Wochen</strong></div><div><span>Laufumfang zuletzt</span><strong>'+Number(rows.at(-1).run_km||0).toLocaleString('de-DE')+' km</strong></div><div><span>Trainingszeit zuletzt</span><strong>'+Number(rows.at(-1).total_hours||0).toLocaleString('de-DE')+' h</strong></div></div>';
   html+='<div class="report-charts">'+coachChart('Laufkilometer pro Woche','run_km',rows,'Kilometer')+coachChart('Trainingsstunden pro Woche','total_hours',rows,'Stunden')+'</div>';
-  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(x.week_start)+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div>';
+  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(x.week_start)+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div><div class="report-week-cards">'+rows.map(x=>'<article class="report-week-card"><strong>Woche ab '+escapeHtml(x.week_start)+'</strong><div><span>Laufen</span><b>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</b></div><div><span>Trainingszeit</span><b>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</b></div><div><span>Einheiten</span><b>'+Number(x.sessions||0)+'</b></div><div><span>Höhenmeter</span><b>'+Number(x.elevation_m||0).toLocaleString('de-DE')+' m</b></div></article>').join('')+'</div>';
  }
  html+='<div class="report-text">'+markdownToHtml(result.analysis||'Keine Analyse erhalten.')+'</div>';
  output.innerHTML=html;
