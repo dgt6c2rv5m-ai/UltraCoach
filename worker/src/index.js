@@ -63,6 +63,24 @@ async function importGarminHealth(user,token,env,request){
  return json({fromDate,toDate,saved:good.length,failed,metrics:good.map(x=>x.metric),complete:failed.length===0},good.length?200:502);
 }
 
+async function loadLatestCoachAnalysis(user,token,env){
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
+ const analysisResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses?select=id,period_start,period_end,summary,details,model,created_at&analysis_type=eq.weekly&order=created_at.desc&limit=1`,{headers});
+ if(!analysisResponse.ok)return json({error:"analysis_history_read_failed",status:analysisResponse.status},502);
+ const analyses=await analysisResponse.json(),latest=analyses?.[0];
+ if(!latest)return json({found:false},200);
+ const activitiesResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=activity_type,started_at,duration_seconds,distance_m,elevation_gain_m&started_at=gte.${latest.period_start}T00:00:00Z&order=started_at.asc&limit=1000`,{headers});
+ if(!activitiesResponse.ok)return json({error:"analysis_chart_read_failed",status:activitiesResponse.status},502);
+ const activities=await activitiesResponse.json();
+ const monday=d=>{const x=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x;};
+ const endDate=new Date(latest.period_end+"T12:00:00Z"),thisMonday=monday(endDate);
+ const weeks=Array.from({length:12},(_,i)=>{const d=new Date(thisMonday);d.setUTCDate(d.getUTCDate()-(11-i)*7);return {week_start:d.toISOString().slice(0,10),run_km:0,total_hours:0,elevation_m:0,sessions:0};});
+ const weekMap=new Map(weeks.map(x=>[x.week_start,x]));
+ for(const a of activities){const d=new Date(a.started_at);if(Number.isNaN(d.getTime()))continue;const key=monday(d).toISOString().slice(0,10),bucket=weekMap.get(key);if(!bucket)continue;bucket.sessions++;bucket.total_hours+=(Number(a.duration_seconds)||0)/3600;bucket.elevation_m+=Number(a.elevation_gain_m)||0;if(/run|running|trail_run|treadmill/i.test(String(a.activity_type||"")))bucket.run_km+=(Number(a.distance_m)||0)/1000;}
+ const chartData=weeks.map(x=>({...x,run_km:Number(x.run_km.toFixed(1)),total_hours:Number(x.total_hours.toFixed(1)),elevation_m:Math.round(x.elevation_m)}));
+ return json({found:true,analysis:latest.summary,chart_data:chartData,saved:true,period_start:latest.period_start,period_end:latest.period_end,model:latest.model,created_at:latest.created_at},200);
+}
+
 async function generateCoachAnalysis(user,token,env){
  if(!env.OPENAI_API_KEY)return json({error:"openai_secret_missing",message:"OpenAI API key fehlt im Worker."},503);
  const now=new Date(),end=now.toISOString().slice(0,10),startDate=new Date(now.getTime()-83*86400000).toISOString().slice(0,10);
@@ -110,6 +128,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/coach/latest"&&request.method==="GET")return withCors(await loadLatestCoachAnalysis(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/weekly"&&request.method==="POST")return withCors(await generateCoachAnalysis(user,token,env),headers);
  return json({error:"not_found"},404,headers);
 }};
