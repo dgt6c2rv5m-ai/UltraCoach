@@ -241,6 +241,27 @@ async function loadLatestCoachAnalysis(){
   status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
+function extractRecommendationSection(markdown){
+ const lines=String(markdown||'').replace(/\\r/g,'').split('\\n');
+ let start=-1,end=lines.length;
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i].trim();
+  if(start<0&&/^(?:#{1,4}\\s*)?(?:\\*\\*)?4[.)]\\s*(?:konkrete|nächste|naechste)/i.test(line)){start=i+1;continue;}
+  if(start>=0&&/^(?:#{1,4}\\s*)?(?:\\*\\*)?5[.)]\\s*/i.test(line)){end=i;break;}
+ }
+ if(start<0)return '';
+ return lines.slice(start,end).join('\\n').trim();
+}
+function renderOverviewRecommendation(markdown){
+ const card=$('#next-recommendation');
+ if(!card)return;
+ const section=extractRecommendationSection(markdown);
+ if(!section){
+  card.innerHTML='<p class="muted">In der letzten Analyse wurde kein eigener Abschnitt mit konkreten Empfehlungen gefunden. Erstelle eine neue Wochenanalyse.</p>';
+  return;
+ }
+ card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalenderanbindung vorbereitet</span> Nach der Google-Kalender-Verbindung können wir Empfehlungen mit deinen tatsächlichen Terminen abgleichen und auf heute bzw. morgen verteilen.</p>';
+}
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
  let html='';
