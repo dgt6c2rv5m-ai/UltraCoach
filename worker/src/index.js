@@ -26,6 +26,45 @@ async function importGarmin(user,token,env,request){
  const nextStart=start+items.length,done=items.length<limit;
  return json({imported:rows.length,received:items.length,start,nextStart,done,message:done?`Import abgeschlossen: bis zu ${nextStart} Aktivitäten geprüft.`:`${nextStart} Aktivitäten geprüft – nächster Abschnitt folgt.`});
 }
+
+async function syncRecentGarmin(user,token,env,request){
+ let body={};try{body=await request.json();}catch{}
+ const start=Number.isInteger(body.start)&&body.start>=0?body.start:0;
+ let cutoff=String(body.cutoff||"");
+ if(!cutoff){
+  const latestResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=started_at&source=eq.garmin&order=started_at.desc&limit=1`,{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`}});
+  if(!latestResponse.ok)return json({error:"sync_watermark_read_failed",status:latestResponse.status},502);
+  const latest=(await latestResponse.json())?.[0];
+  if(!latest?.started_at)return json({error:"full_import_required",message:"Noch keine Garmin-Aktivitäten vorhanden. Bitte einmalig die gesamte Historie importieren."},409);
+  const watermark=new Date(latest.started_at);if(Number.isNaN(watermark.getTime()))return json({error:"invalid_sync_watermark"},502);
+  watermark.setUTCDate(watermark.getUTCDate()-7);cutoff=watermark.toISOString();
+ }
+ if(!/^\d{4}-\d{2}-\d{2}T/.test(cutoff))return json({error:"invalid_sync_cutoff"},400);
+ let bearer;try{bearer=await getGarminToken(env);}catch(e){return json({error:e.message||"garmin_auth_failed"},502);}
+ const limit=100,maxPages=8,base="https://personal.connectapi.garmin.com";
+ let cursor=start,total=0,pages=0,done=false,oldestSeen=null;
+ while(!done&&pages<maxPages){
+  const list=await fetch(`${base}/activitylist-service/activities/search/activities?start=${cursor}&limit=${limit}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
+  if(!list.ok)return json({error:"garmin_activities_failed",status:list.status},502);
+  const items=await list.json();if(!Array.isArray(items))return json({error:"garmin_unexpected_response"},502);
+  const rows=items.filter(a=>a?.activityId!=null&&(a.startTimeLocal||a.startTimeGMT)).map(a=>{
+   const dist=Number(a.distance)||0,dur=Number(a.duration)||0,type=a.activityType?.typeKey||a.activityType?.typeName||a.activityType||"unknown";
+   return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeLocal||a.startTimeGMT,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
+  });
+  if(rows.length){
+   const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?on_conflict=user_id,source,source_activity_id`,{method:"POST",headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+   if(!saved.ok){const detail=await saved.text();return json({error:"database_write_failed",status:saved.status,detail:detail.slice(0,500)},502);}
+   total+=rows.length;
+  }
+  cursor+=items.length;pages++;
+  const stamps=items.map(a=>new Date(a.startTimeGMT||a.startTimeLocal)).filter(d=>!Number.isNaN(d.getTime()));
+  if(stamps.length)oldestSeen=new Date(Math.min(...stamps.map(d=>d.getTime())));
+  done=items.length<limit||(oldestSeen&&oldestSeen.toISOString()<=cutoff);
+  if(!items.length)done=true;
+ }
+ return json({imported:total,received:cursor-start,pages,cutoff,nextStart:cursor,done,message:done?`Synchronisierung abgeschlossen: ${total} Aktivitäten im aktuellen Zeitraum geprüft/aktualisiert.`:`${total} Aktivitäten synchronisiert; weiterer Abschnitt erforderlich.`});
+}
+
 async function importGarminHealth(user,token,env,request){
  let body={};try{body=await request.json();}catch{return json({error:"invalid_json"},400);}
  const fromDate=String(body.fromDate||""),toDate=String(body.toDate||"");
@@ -127,6 +166,7 @@ export default {async fetch(request,env){
  const user=await getUser(token,env);if(!user?.id)return json({error:"invalid_session"},401,headers);
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/garmin/sync"&&request.method==="POST")return withCors(await syncRecentGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
  if(url.pathname==="/api/v1/coach/latest"&&request.method==="GET")return withCors(await loadLatestCoachAnalysis(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/weekly"&&request.method==="POST")return withCors(await generateCoachAnalysis(user,token,env),headers);
