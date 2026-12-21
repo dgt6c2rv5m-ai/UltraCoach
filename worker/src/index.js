@@ -47,7 +47,7 @@ async function importGarminHealth(user,token,env,request){
  ];
  const results=await Promise.all(endpoints.map(async ([metric,path])=>{
   try{
-   const response=await fetch(base+path,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json"}});
+   const response=await fetch(base+path,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
    if(!response.ok)return {metric,ok:false,status:response.status};
    const payload=await response.json();
    return {metric,ok:true,payload};
