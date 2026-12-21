@@ -117,6 +117,56 @@ $('#garmin-health-import')?.addEventListener('click',async()=>{
  finally{button.disabled=false;button.textContent='Gesundheitsdaten erneut laden';}
 });
 
+
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function inlineMarkdown(value){
+ let s=escapeHtml(value);
+ s=s.replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');
+ s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+ s=s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1<em>$2</em>');
+ return s;
+}
+function markdownToHtml(markdown){
+ const lines=String(markdown||'').replace(/\r/g,'').split('\n'),out=[];let paragraph=[],listType=null,listItems=[];
+ const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inlineMarkdown).join('<br>')+'</p>');paragraph=[];}};
+ const flushList=()=>{if(listType){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inlineMarkdown(x)+'</li>').join('')+'</'+listType+'>');listType=null;listItems=[];}};
+ const isTableLine=s=>s.trim().startsWith('|')&&s.trim().endsWith('|');
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],trim=line.trim();
+  if(!trim){flushParagraph();flushList();continue;}
+  if(isTableLine(trim)&&i+1<lines.length&&/^\|?[\s:|-]+\|?$/.test(lines[i+1].trim())){
+   flushParagraph();flushList();const cells=x=>x.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+   const head=cells(trim);i+=2;let rows=[];
+   while(i<lines.length&&isTableLine(lines[i].trim())){rows.push(cells(lines[i]));i++;}
+   i--;out.push('<div class="report-table-wrap"><table class="report-table"><thead><tr>'+head.map(c=>'<th>'+inlineMarkdown(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+head.map((_,n)=>'<td>'+inlineMarkdown(r[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');continue;
+  }
+  const h=trim.match(/^(#{1,3})\s+(.+)$/);
+  if(h){flushParagraph();flushList();const level=h[1].length;out.push('<h'+(level+1)+'>'+inlineMarkdown(h[2])+'</h'+(level+1)+'>');continue;}
+  const bullet=trim.match(/^[-•]\s+(.+)$/),ordered=trim.match(/^\d+[.)]\s+(.+)$/);
+  if(bullet||ordered){flushParagraph();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||ordered)[1]);continue;}
+  flushList();paragraph.push(trim);
+ }
+ flushParagraph();flushList();return out.join('');
+}
+function coachChart(title,field,rows,unit){
+ const max=Math.max(1,...rows.map(x=>Number(x[field])||0));
+ return '<section class="chart-card"><h4>'+title+'</h4><div class="chart-bars">'+rows.map(x=>{
+  const v=Number(x[field])||0,pct=Math.max(v>0?4:0,v/max*100),label=String(x.week_start||'').slice(5).replace('-','.');
+  return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
+ }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag</p></section>';
+}
+function renderCoachReport(output,result){
+ const rows=Array.isArray(result.chart_data)?result.chart_data:[];
+ let html='';
+ if(rows.length){
+  html+='<div class="report-summary"><div><span>Zeitraum</span><strong>12 Wochen</strong></div><div><span>Laufumfang zuletzt</span><strong>'+Number(rows.at(-1).run_km||0).toLocaleString('de-DE')+' km</strong></div><div><span>Trainingszeit zuletzt</span><strong>'+Number(rows.at(-1).total_hours||0).toLocaleString('de-DE')+' h</strong></div></div>';
+  html+='<div class="report-charts">'+coachChart('Laufkilometer pro Woche','run_km',rows,'Kilometer')+coachChart('Trainingsstunden pro Woche','total_hours',rows,'Stunden')+'</div>';
+  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(x.week_start)+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div>';
+ }
+ html+='<div class="report-text">'+markdownToHtml(result.analysis||'Keine Analyse erhalten.')+'</div>';
+ output.innerHTML=html;
+}
+
 $('#run-coach-analysis')?.addEventListener('click',async()=>{
  const button=$('#run-coach-analysis'),status=$('#coach-status'),output=$('#coach-output');
  if(!session?.access_token){status.textContent='Bitte melde dich erneut an.';return;}
@@ -126,7 +176,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/weekly',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
-  output.textContent=result.analysis||'Keine Analyse erhalten.';
+  renderCoachReport(output,result);
   status.textContent='Analyse erstellt · '+result.period_start+' bis '+result.period_end+(result.saved?' · gespeichert':' · nicht gespeichert');
  }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
  finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
