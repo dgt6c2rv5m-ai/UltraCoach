@@ -1,9 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
-let supabase=null,session=null,autoSyncUser=null,syncPromise=null;
+let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncRecentGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -97,6 +97,51 @@ async function syncRecentGarmin({silent=false}={}){
  })();
  return syncPromise;
 }
+
+async function syncRecentGarminHealth({force=false,silent=false}={}){
+ if(!session?.access_token||!cfg.apiBaseUrl)return {ok:false,error:"Garmin-Verbindung fehlt."};
+ const status=$('#garmin-health-status'),message=$('#garmin-health-message');
+ if(!silent&&status)status.textContent='Synchronisierung läuft';
+ if(!silent&&message)message.textContent='Garmin-Gesundheitsdaten der letzten 30 Tage werden aktualisiert …';
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/health/sync',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({force})});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
+  if(status)status.textContent=result.skipped?'Aktuell':'Synchronisiert';
+  if(message)message.textContent=result.skipped?'Zuletzt aktualisiert: '+new Date(result.lastSynced).toLocaleString('de-DE'):(result.saved+' Gesundheitsdatenbereiche aktualisiert · '+result.fromDate+' bis '+result.toDate+'.');
+  return {ok:true,...result};
+ }catch(e){
+  if(status)status.textContent='Synchronisierung fehlgeschlagen';
+  if(message)message.textContent=e.message||'Unbekannter Fehler';
+  return {ok:false,error:e.message||'Unbekannter Fehler'};
+ }
+}
+async function syncAllGarmin({silent=false,forceHealth=false}={}){
+ if(allSyncPromise)return allSyncPromise;
+ const button=$('#sync-all-garmin'),status=$('#sync-all-status');
+ if(button){button.disabled=true;button.textContent='Daten werden aktualisiert …';}
+ if(status)status.textContent='Aktivitäten und Gesundheitsdaten werden synchronisiert …';
+ allSyncPromise=(async()=>{
+  try{
+   const activities=await syncRecentGarmin({silent});
+   if(!activities?.ok)throw new Error('Aktivitäten: '+(activities?.error||'Synchronisierung fehlgeschlagen'));
+   const health=await syncRecentGarminHealth({force:forceHealth,silent});
+   if(!health?.ok)throw new Error('Gesundheitsdaten: '+(health?.error||'Synchronisierung fehlgeschlagen'));
+   if(status)status.textContent='Alle Garmin-Daten sind aktuell. '+(health.skipped?'Gesundheitsdaten waren bereits aktuell.':health.saved+' Gesundheitsdatenbereiche aktualisiert.');
+   await Promise.all([loadDashboard(),loadActivities()]);
+   return {ok:true,activities,health};
+  }catch(e){
+   if(status)status.textContent='Aktualisierung unvollständig: '+(e.message||'Unbekannter Fehler');
+   return {ok:false,error:e.message||'Unbekannter Fehler'};
+  }finally{
+   if(button){button.disabled=false;button.textContent='Alle Garmin-Daten aktualisieren';}
+   allSyncPromise=null;
+  }
+ })();
+ return allSyncPromise;
+}
+$('#sync-all-garmin')?.addEventListener('click',async()=>{await syncAllGarmin({silent:false,forceHealth:true});});
+
 $('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();}catch{}});
 $('#garmin-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-import'),status=$('#garmin-status'),message=$('#garmin-message');
@@ -222,7 +267,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
  if(!cfg.apiBaseUrl){status.textContent='Worker-URL fehlt.';return;}
  button.disabled=true;button.textContent='Analyse läuft …';status.textContent='Garmin wird synchronisiert; danach werden deine Trainings- und Gesundheitsdaten ausgewertet.';output.textContent='';
  try{
-  const sync=await syncRecentGarmin({silent:false});if(!sync?.ok)throw new Error(sync?.error||'Garmin-Synchronisierung fehlgeschlagen.');
+  const sync=await syncAllGarmin({silent:false});if(!sync?.ok)throw new Error(sync?.error||'Garmin-Synchronisierung fehlgeschlagen.');
   status.textContent='Synchronisierung abgeschlossen. Trainings- und Gesundheitsdaten werden ausgewertet.';
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/weekly',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
   const result=await response.json();
