@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101a27"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+  <title>UltraCoach</title>
+</head>
+<body>
+  <header><div class="brand"><span class="mark">U</span><div><strong>UltraCoach</strong><small>Backyard Ultra · 03.04.2027</small></div></div><span id="connection" class="pill">Nicht verbunden</span></header>
+  <main>
+    <section class="hero"><p class="eyebrow">DEIN TRAININGSCOACH</p><h1>Konstant. Belastbar.<br><em>Ultradistanz.</em></h1><p>Deine Trainingsdaten und Wochenentwicklung an einem Ort.</p></section>
+    <section id="auth" class="panel"><h2>Anmelden</h2><p class="muted">Melde dich mit deinem UltraCoach-Konto an. Deine Daten bleiben deinem Konto zugeordnet.</p><form id="auth-form"><label>E-Mail<input id="email" type="email" autocomplete="email" required placeholder="name@beispiel.de"></label><label>Passwort<input id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="Mindestens 8 Zeichen"></label><div class="actions"><button type="submit">Anmelden</button><button type="button" class="secondary" id="signup">Konto erstellen</button></div><p id="auth-message" class="notice" role="status"></p></form></section>
+    <section id="app" hidden>
+      <nav><button class="tab active" data-tab="overview">Übersicht</button><button class="tab" data-tab="activities">Aktivitäten</button><button class="tab" data-tab="coach">Coach</button><button class="tab" data-tab="settings">Einrichtung</button></nav>
+      <section id="overview" class="panel tabview"><div class="panel-head"><div><p class="eyebrow">WOCHENÜBERSICHT</p><h2>Dein Training</h2></div><span class="pill green">Datenbereich bereit</span></div><div class="metrics"><article><small>Laufkilometer</small><strong>–</strong><span>noch keine Daten</span></article><article><small>Trainingszeit</small><strong>–</strong><span>noch keine Daten</span></article><article><small>Einheiten</small><strong>–</strong><span>noch keine Daten</span></article></div><p class="muted">Nach der Garmin-Anbindung erscheinen hier Wochenumfang, Belastungsverteilung und Regeneration.</p></section>
+      <section id="activities" class="panel tabview" hidden><p class="eyebrow">TRAININGSHISTORIE</p><h2>Aktivitäten</h2><p class="muted">Deine Läufe, Radfahrten, Krafttrainings, Yoga- und Schwimmeinheiten werden hier zusammengeführt.</p><div id="activity-list" class="empty">Noch keine Aktivitäten importiert.</div></section>
+      <section id="coach" class="panel tabview" hidden><p class="eyebrow">WOCHENANALYSE</p><h2>UltraCoach</h2><p class="muted">Die Analyse berücksichtigt später Schichtarbeit, Lauf- und Alternativsportarten, Intensität, Regeneration und dein Backyard-Ultra-Ziel.</p><div class="callout">Die KI-Funktion wird erst aktiviert, wenn die sichere API-Verbindung eingerichtet ist.</div></section>
+      <section id="settings" class="panel tabview" hidden><p class="eyebrow">KONTO & DATENQUELLEN</p><h2>Einrichtung</h2><div class="setting"><span>Garmin Connect</span><span class="pill">Noch nicht verbunden</span></div><div class="setting"><span>Apple Health</span><span class="pill">iOS-Import später</span></div><div class="setting"><span>Google Kalender</span><span class="pill">Noch nicht verbunden</span></div><div class="setting"><span>Cloud API</span><span id="api-status" class="pill">Nicht geprüft</span></div><button id="check-api" class="secondary">Verbindung prüfen</button> <button id="logout" class="danger">Abmelden</button></section>
+    </section>
+  </main><footer>UltraCoach · Private Trainingsdaten · <span id="build">Cloud foundation</span></footer>
+  <script src="config.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script><script type="module" src="app.js"></script>
+</body></html>
