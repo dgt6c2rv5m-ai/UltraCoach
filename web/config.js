@@ -3,5 +3,5 @@
 window.ULTRACOACH_CONFIG = {
   supabaseUrl: "https://egmrnyowpiwofxjhhwtv.supabase.co",
   supabaseAnonKey: "sb_publishable_N3WTw2ZojdltWrWrfbhPEg_CVzF4eyf",
-  apiBaseUrl: ""
+  apiBaseUrl: "https://ultracoach-api.ultracoach.workers.dev"
 };
