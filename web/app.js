@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -18,6 +18,43 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
  }catch(e){el.textContent='Verbindung fehlgeschlagen: '+(e.message||'Netzwerkfehler');}});
 if(!configured)$('#auth-message').textContent='Noch nicht eingerichtet: Supabase-Projekt und öffentliche Client-Konfiguration fehlen.';
 render();
+
+
+async function loadDashboard(){
+ if(!supabase||!session)return;
+ const note=$('#dashboard-note');if(note)note.textContent='Lade deine Trainingswoche …';
+ const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
+ if(error){if(note)note.textContent='Wochenwerte konnten nicht geladen werden: '+error.message;return;}
+ const berlinDate=value=>{
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
+  const get=t=>parts.find(p=>p.type===t)?.value||'';
+  return get('year')+'-'+get('month')+'-'+get('day');
+ };
+ const today=berlinDate(new Date());
+ const date=new Date(today+'T12:00:00Z');
+ const day=(date.getUTCDay()+6)%7;
+ date.setUTCDate(date.getUTCDate()-day);
+ const start=date.toISOString().slice(0,10);
+ date.setUTCDate(date.getUTCDate()+7);
+ const end=date.toISOString().slice(0,10);
+ const week=(data||[]).filter(a=>{const d=berlinDate(a.started_at);return d>=start&&d<end;});
+ const isRun=a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''));
+ const isBike=a=>/cycl|bik|virtual_ride/i.test(String(a.activity_type||''));
+ const sum=(arr,key)=>arr.reduce((v,a)=>v+(Number(a[key])||0),0);
+ const run=week.filter(isRun),bike=week.filter(isBike),other=week.filter(a=>!isRun(a)&&!isBike(a));
+ const km=n=>(n/1000).toFixed(1).replace('.',',');
+ const hours=n=>(n/3600).toFixed(1).replace('.',',')+' h';
+ $('#week-run-km').textContent=km(sum(run,'distance_m'));
+ $('#week-run-sub').textContent=run.length+' Lauf'+(run.length===1?'':'einheiten');
+ $('#week-hours').textContent=hours(sum(week,'duration_seconds'));
+ $('#week-time-sub').textContent='Alle '+week.length+' Sporteinheiten';
+ $('#week-count').textContent=String(week.length);
+ $('#week-count-sub').textContent=start.slice(8,10)+'.'+start.slice(5,7)+'. – '+end.slice(8,10)+'.'+end.slice(5,7)+'.';
+ $('#week-bike-km').textContent=km(sum(bike,'distance_m'));
+ $('#week-elevation').textContent=Math.round(sum(week,'elevation_gain_m')).toLocaleString('de-DE')+' m';
+ $('#week-other-count').textContent=String(other.length);
+ if(note)note.textContent=week.length?('Aktuelle Woche · '+start.split('-').reverse().join('.')+' bis '+end.split('-').reverse().join('.')+' · '+run.length+' Läufe, '+bike.length+' Radeinheiten und '+other.length+' weitere Einheiten.'):'Für diese Woche sind noch keine Aktivitäten vorhanden. Deine '+(data||[]).length+' importierten Aktivitäten bleiben in der Historie sichtbar.';
+}
 
 async function loadActivities(){
  if(!supabase||!session)return;
@@ -42,7 +79,7 @@ $('#garmin-import')?.addEventListener('click',async()=>{
   const result=await response.json();
   if(!response.ok){status.textContent='Import fehlgeschlagen';message.textContent='Fehler: '+(result.error||response.status)+(result.status?' ('+result.status+')':'')+(result.detail?' – '+result.detail:'');return;}
   status.textContent='Verbunden';message.textContent=result.message||((result.imported||0)+' Aktivitäten importiert.');
-  await loadActivities();
+  await Promise.all([loadActivities(),loadDashboard()]);
  }catch(e){status.textContent='Verbindungsfehler';message.textContent=e.message||'Unbekannter Fehler';}
  finally{button.disabled=false;button.textContent='Garmin-Aktivitäten importieren';}
 });
