@@ -1,5 +1,6 @@
 const cors=(origin,allowed)=>({"Access-Control-Allow-Origin":origin===allowed?origin:"null","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Authorization,Content-Type","Vary":"Origin"});
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8",...headers}})}
+async function withCors(response,headers){const out=new Headers(response.headers);for(const [k,v] of Object.entries(headers))out.set(k,v);return new Response(response.body,{status:response.status,statusText:response.statusText,headers:out});}
 async function getUser(token,env){const r=await fetch(`${env.SUPABASE_URL}/auth/v1/user`,{headers:{apikey:env.SUPABASE_ANON_KEY,authorization:`Bearer ${token}`}});if(!r.ok)return null;return await r.json();}
 async function getGarminToken(env){
  if(!env.GARMIN_PERSONAL_API_KEY)throw new Error("garmin_secret_missing");
@@ -71,7 +72,7 @@ export default {async fetch(request,env){
  if(!token)return json({error:"authentication_required"},401,headers);
  const user=await getUser(token,env);if(!user?.id)return json({error:"invalid_session"},401,headers);
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
- if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return importGarmin(user,token,env,request);
- if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return importGarminHealth(user,token,env,request);
+ if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
  return json({error:"not_found"},404,headers);
 }};
