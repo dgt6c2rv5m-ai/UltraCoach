@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -154,6 +154,20 @@ function coachChart(title,field,rows,unit){
   const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=String(x.week_start||'').slice(5).replace('-','.');
   return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
  }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag · Balkenhöhe relativ zum Höchstwert</p></section>';
+}
+async function loadLatestCoachAnalysis(){
+ const status=$('#coach-status'),output=$('#coach-output');
+ if(!supabase||!session?.access_token||!cfg.apiBaseUrl||!output)return;
+ status.textContent='Suche deine letzte gespeicherte Analyse …';
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/latest',{headers:{Authorization:'Bearer '+session.access_token}});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
+  if(!result.found){status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
+  renderCoachReport(output,result);
+  const created=result.created_at?new Date(result.created_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'}):'';
+  status.textContent='Letzte Analyse geladen · '+result.period_start+' bis '+result.period_end+(created?' · erstellt '+created:'')+' · gespeichert';
+ }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
