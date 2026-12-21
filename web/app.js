@@ -174,6 +174,16 @@ $('#garmin-health-import')?.addEventListener('click',async()=>{
 });
 
 
+
+function formatCoachDates(value){
+ return String(value??'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(_,y,m,d)=>d+'.'+m+'.'+y);
+}
+function formatCoachDateTime(value){
+ if(!value)return '';
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?formatCoachDates(value):date.toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function inlineMarkdown(value){
  let s=escapeHtml(value);
@@ -183,7 +193,7 @@ function inlineMarkdown(value){
  return s;
 }
 function markdownToHtml(markdown){
- const lines=String(markdown||'').replace(/\r/g,'').split('\n'),out=[];let paragraph=[],listType=null,listItems=[];
+ const lines=formatCoachDates(markdown||'').replace(/\r/g,'').split('\n'),out=[];let paragraph=[],listType=null,listItems=[];
  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inlineMarkdown).join('<br>')+'</p>');paragraph=[];}};
  const flushList=()=>{if(listType){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inlineMarkdown(x)+'</li>').join('')+'</'+listType+'>');listType=null;listItems=[];}};
  const isTableLine=s=>s.trim().startsWith('|')&&s.trim().endsWith('|');
@@ -227,8 +237,8 @@ async function loadLatestCoachAnalysis(){
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
   if(!result.found){status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
   renderCoachReport(output,result);
-  const created=result.created_at?new Date(result.created_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'}):'';
-  status.textContent='Letzte Analyse geladen · '+result.period_start+' bis '+result.period_end+(created?' · erstellt '+created:'')+' · gespeichert';
+  const created=formatCoachDateTime(result.created_at);
+  status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
 function renderCoachReport(output,result){
@@ -237,7 +247,7 @@ function renderCoachReport(output,result){
  if(rows.length){
   html+='<div class="report-summary"><div><span>Zeitraum</span><strong>12 Wochen</strong></div><div><span>Laufumfang zuletzt</span><strong>'+Number(rows.at(-1).run_km||0).toLocaleString('de-DE')+' km</strong></div><div><span>Trainingszeit zuletzt</span><strong>'+Number(rows.at(-1).total_hours||0).toLocaleString('de-DE')+' h</strong></div></div>';
   html+='<div class="report-charts">'+coachChart('Laufkilometer pro Woche','run_km',rows,'Kilometer')+coachChart('Trainingsstunden pro Woche','total_hours',rows,'Stunden')+'</div>';
-  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(x.week_start)+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div><div class="report-week-cards">'+rows.map(x=>'<article class="report-week-card"><strong>Woche ab '+escapeHtml(x.week_start)+'</strong><div><span>Laufen</span><b>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</b></div><div><span>Trainingszeit</span><b>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</b></div><div><span>Einheiten</span><b>'+Number(x.sessions||0)+'</b></div><div><span>Höhenmeter</span><b>'+Number(x.elevation_m||0).toLocaleString('de-DE')+' m</b></div></article>').join('')+'</div>';
+  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(formatCoachDates(x.week_start))+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div><div class="report-week-cards">'+rows.map(x=>'<article class="report-week-card"><strong>Woche ab '+escapeHtml(formatCoachDates(x.week_start))+'</strong><div><span>Laufen</span><b>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</b></div><div><span>Trainingszeit</span><b>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</b></div><div><span>Einheiten</span><b>'+Number(x.sessions||0)+'</b></div><div><span>Höhenmeter</span><b>'+Number(x.elevation_m||0).toLocaleString('de-DE')+' m</b></div></article>').join('')+'</div>';
  }
  html+='<div class="report-text">'+markdownToHtml(result.analysis||'Keine Analyse erhalten.')+'</div>';
  output.innerHTML=html;
@@ -255,7 +265,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
   renderCoachReport(output,result);
-  status.textContent='Analyse erstellt · '+result.period_start+' bis '+result.period_end+(result.saved?' · gespeichert':' · nicht gespeichert');
+  status.textContent='Analyse erstellt · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(result.saved?' · gespeichert':' · nicht gespeichert');
  }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
  finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
 });
