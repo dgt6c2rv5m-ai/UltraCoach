@@ -89,14 +89,20 @@ async function generateCoachAnalysis(user,token,env){
  if(!answer)return json({error:"openai_empty_response"},502);
  const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses`,{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:user.id,period_start:startDate,period_end:end,analysis_type:"weekly",summary:answer,details:{activity_count:safeActivities.length,health_records:health.length,notes:notes.length,shift_events:shifts.length},model:result.model||env.OPENAI_MODEL||"gpt-6-luna"})});
  if(!saved.ok){const detail=(await saved.text()).slice(0,500);return json({error:"analysis_save_failed",message:"Analyse erstellt, konnte aber nicht gespeichert werden.",detail,analysis:answer,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol"},502);}
- return json({analysis:answer,saved:true,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol"},200);
+ const monday=d=>{const x=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x;};
+ const thisMonday=monday(new Date(end+"T12:00:00Z"));
+ const weeks=Array.from({length:12},(_,i)=>{const d=new Date(thisMonday);d.setUTCDate(d.getUTCDate()-(11-i)*7);return {week_start:d.toISOString().slice(0,10),run_km:0,total_hours:0,elevation_m:0,sessions:0};});
+ const weekMap=new Map(weeks.map(x=>[x.week_start,x]));
+ for(const a of safeActivities){const d=new Date(a.date);if(Number.isNaN(d.getTime()))continue;const key=monday(d).toISOString().slice(0,10),bucket=weekMap.get(key);if(!bucket)continue;bucket.sessions++;bucket.total_hours+=(a.duration_min||0)/60;bucket.elevation_m+=Number(a.elevation_m)||0;if(/run|running|trail_run|treadmill/i.test(String(a.type||"")))bucket.run_km+=Number(a.distance_km)||0;}
+ const chartData=weeks.map(x=>({...x,run_km:Number(x.run_km.toFixed(1)),total_hours:Number(x.total_hours.toFixed(1)),elevation_m:Math.round(x.elevation_m)}));
+ return json({analysis:answer,chart_data:chartData,saved:true,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol"},200);
 }
 
 export default {async fetch(request,env){
  const origin=request.headers.get("Origin")||"",headers=cors(origin,env.ALLOWED_ORIGIN||"");
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  const url=new URL(request.url);
- if(url.pathname==="/health")return json({ok:true,service:"ultracoach-worker",version:"0.5.0"},200,headers);
+ if(url.pathname==="/health")return json({ok:true,service:"ultracoach-worker",version:"0.6.0"},200,headers);
  if(!origin||origin!==(env.ALLOWED_ORIGIN||""))return json({error:"origin_not_allowed"},403,headers);
  const auth=request.headers.get("Authorization")||"",token=auth.startsWith("Bearer ")?auth.slice(7):"";
  if(!token)return json({error:"authentication_required"},401,headers);
