@@ -102,6 +102,57 @@ async function importGarminHealth(user,token,env,request){
  return json({fromDate,toDate,saved:good.length,failed,metrics:good.map(x=>x.metric),complete:failed.length===0},good.length?200:502);
 }
 
+
+async function syncRecentGarminHealth(user,token,env,request){
+ let body={};try{body=await request.json();}catch{}
+ const force=body.force===true;
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
+ if(!force){
+  const latestResponse=await fetch(env.SUPABASE_URL+"/rest/v1/garmin_health_data?select=fetched_at&user_id=eq."+user.id+"&order=fetched_at.desc&limit=1",{headers});
+  if(!latestResponse.ok)return json({error:"health_sync_watermark_read_failed",status:latestResponse.status},502);
+  const latest=(await latestResponse.json())?.[0],last=latest?.fetched_at?new Date(latest.fetched_at):null;
+  if(last&&!Number.isNaN(last.getTime())&&(Date.now()-last.getTime())<6*60*60*1000)
+   return json({skipped:true,reason:"recently_synced",lastSynced:latest.fetched_at,saved:0,message:"Gesundheitsdaten wurden innerhalb der letzten sechs Stunden bereits aktualisiert."});
+ }
+ let bearer;try{bearer=await getGarminToken(env);}catch(e){return json({error:e.message||"garmin_auth_failed"},502);}
+ const dateKey=d=>d.toISOString().slice(0,10),end=new Date(),start=new Date(end);start.setUTCDate(start.getUTCDate()-29);
+ const fromDate=dateKey(start),toDate=dateKey(end),ranges=[];
+ for(let cursor=new Date(start);cursor<=end;){
+  const chunkEnd=new Date(cursor);chunkEnd.setUTCDate(chunkEnd.getUTCDate()+13);if(chunkEnd>end)chunkEnd.setTime(end.getTime());
+  ranges.push({fromDate:dateKey(cursor),toDate:dateKey(chunkEnd)});
+  cursor=new Date(chunkEnd);cursor.setUTCDate(cursor.getUTCDate()+1);
+ }
+ const base="https://personal.connectapi.garmin.com";
+ const endpoints=(from,to)=>[
+  ["daily_summary","/usersummary-service/v2/dailysummaries?startDate="+from+"&endDate="+to],
+  ["sleep","/sleep-service/sleep/dailySleepSummariesByDate?startDate="+from+"&endDate="+to],
+  ["hrv","/hrv-service/hrv/daily/"+from+"/"+to],
+  ["steps","/usersummary-service/stats/steps/daily/"+from+"/"+to],
+  ["stress","/usersummary-service/stats/stress/daily/"+from+"/"+to],
+  ["body_battery","/wellness-service/wellness/bodyBattery/reports/daily?startDate="+from+"&endDate="+to],
+  ["weight","/weight-service/weight/range/"+from+"/"+to+"?includeAll=true"],
+  ["vo2_max","/metrics-service/metrics/maxmet/daily/"+from+"/"+to]
+ ];
+ const fetched=await Promise.all(ranges.map(async range=>{
+  const results=await Promise.all(endpoints(range.fromDate,range.toDate).map(async ([metric,path])=>{
+   try{const response=await fetch(base+path,{headers:{Authorization:"Bearer "+bearer,Accept:"*/*"}});
+    if(!response.ok)return {metric,ok:false,status:response.status};
+    return {metric,ok:true,payload:await response.json()};
+   }catch(e){return {metric,ok:false,error:String(e?.message||e)};}
+  }));
+  return {range,results};
+ }));
+ const failed=fetched.flatMap(x=>x.results.filter(r=>!r.ok).map(r=>({metric:r.metric,fromDate:x.range.fromDate,toDate:x.range.toDate,status:r.status,error:r.error})));
+ if(failed.length)return json({error:"health_sync_incomplete",fromDate,toDate,failed,message:"Nicht alle Gesundheitsdaten konnten geladen werden. Vorhandene Daten wurden deshalb nicht ersetzt."},502);
+ const fetchedAt=new Date().toISOString();
+ const rows=fetched.flatMap(x=>x.results.map(r=>({user_id:user.id,metric_type:r.metric,period_start:x.range.fromDate,period_end:x.range.toDate,payload:r.payload,fetched_at:fetchedAt})));
+ const removed=await fetch(env.SUPABASE_URL+"/rest/v1/garmin_health_data?user_id=eq."+user.id+"&period_end=gte."+fromDate,{method:"DELETE",headers:{...headers,Prefer:"return=minimal"}});
+ if(!removed.ok){const detail=await removed.text();return json({error:"health_sync_cleanup_failed",status:removed.status,detail:detail.slice(0,400)},502);}
+ const saved=await fetch(env.SUPABASE_URL+"/rest/v1/garmin_health_data?on_conflict=user_id,metric_type,period_start,period_end",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+ if(!saved.ok){const detail=await saved.text();return json({error:"health_sync_save_failed",status:saved.status,detail:detail.slice(0,400)},502);}
+ return json({fromDate,toDate,saved:rows.length,metrics:[...new Set(rows.map(r=>r.metric_type))],ranges:ranges.length,fetchedAt,skipped:false,complete:true,message:rows.length+" Garmin-Gesundheitsdatenbereiche aktualisiert."});
+}
+
 async function loadLatestCoachAnalysis(user,token,env){
  const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
  const analysisResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses?select=id,period_start,period_end,summary,details,model,created_at&analysis_type=eq.weekly&order=created_at.desc&limit=1`,{headers});
@@ -168,6 +219,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/sync"&&request.method==="POST")return withCors(await syncRecentGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/garmin/health/sync"&&request.method==="POST")return withCors(await syncRecentGarminHealth(user,token,env,request),headers);
  if(url.pathname==="/api/v1/coach/latest"&&request.method==="GET")return withCors(await loadLatestCoachAnalysis(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/weekly"&&request.method==="POST")return withCors(await generateCoachAnalysis(user,token,env),headers);
  return json({error:"not_found"},404,headers);
