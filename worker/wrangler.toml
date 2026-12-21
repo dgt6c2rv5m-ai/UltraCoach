@@ -1,9 +1,11 @@
 name = "ultracoach-api"
 main = "src/index.js"
+account_id = "4466826f0369437b3ff813f11cdcdfe3"
 compatibility_date = "2026-12-21"
+keep_vars = true
 
 [vars]
-ALLOWED_ORIGIN = ""
+ALLOWED_ORIGIN = "https://dgt6c2rv5m-ai.github.io"
 SUPABASE_URL = "https://egmrnyowpiwofxjhhwtv.supabase.co"
 
 [observability]
