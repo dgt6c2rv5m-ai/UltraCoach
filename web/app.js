@@ -116,3 +116,18 @@ $('#garmin-health-import')?.addEventListener('click',async()=>{
  }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
  finally{button.disabled=false;button.textContent='Gesundheitsdaten erneut laden';}
 });
+
+$('#run-coach-analysis')?.addEventListener('click',async()=>{
+ const button=$('#run-coach-analysis'),status=$('#coach-status'),output=$('#coach-output');
+ if(!session?.access_token){status.textContent='Bitte melde dich erneut an.';return;}
+ if(!cfg.apiBaseUrl){status.textContent='Worker-URL fehlt.';return;}
+ button.disabled=true;button.textContent='Analyse läuft …';status.textContent='Trainings- und Gesundheitsdaten werden ausgewertet.';output.textContent='';
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/weekly',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
+  output.textContent=result.analysis||'Keine Analyse erhalten.';
+  status.textContent='Analyse erstellt · '+result.period_start+' bis '+result.period_end+(result.saved?' · gespeichert':' · nicht gespeichert');
+ }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
+ finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
+});
