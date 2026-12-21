@@ -31,3 +31,27 @@
 .report-text code{background:#1b2b3a;padding:2px 5px;border-radius:4px}
 @media(min-width:620px){.report-charts{grid-template-columns:1fr 1fr}}
 @media(max-width:420px){.report-summary{gap:5px}.report-summary>div{padding:9px}.report-summary strong{font-size:15px}.chart-bars{gap:2px}.chart-label{font-size:8px}}
+
+
+/* Mobile chart geometry and responsive weekly overview */
+.chart-bars{height:148px;display:flex;align-items:flex-end;gap:3px;padding:0 0 2px}
+.chart-column{height:140px;flex:1 1 0;min-width:0;display:grid;grid-template-rows:14px 108px 14px;align-items:end;justify-items:center;gap:1px}
+.chart-value{display:block;height:14px;line-height:14px;font-size:9px;white-space:nowrap;overflow:visible}
+.chart-track{height:108px;min-height:108px;width:100%;display:flex;align-items:flex-end;justify-content:center;flex:none}
+.chart-bar{display:block;flex:none;width:min(19px,78%);min-height:0;background:linear-gradient(180deg,#a9dfc2,#568f7a);border-radius:5px 5px 0 0}
+.chart-label{display:block;height:14px;line-height:14px;font-size:8px;white-space:nowrap;transform:none}
+.report-week-cards{display:none}
+@media(max-width:560px){
+ #coach-output{min-width:0;padding:12px}
+ .report-table-wrap{display:none}
+ .report-week-cards{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0 18px}
+ .report-week-card{min-width:0;background:#131f2d;border:1px solid var(--line);border-radius:11px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:7px 12px}
+ .report-week-card>strong{grid-column:1/-1;font-size:13px;color:var(--accent);padding-bottom:5px;border-bottom:1px solid var(--line)}
+ .report-week-card>div{min-width:0;display:flex;flex-direction:column;gap:1px}
+ .report-week-card span{font-size:10px;color:var(--muted)}
+ .report-week-card b{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+ .chart-card{padding:10px 7px}
+ .chart-bars{gap:1px}
+ .chart-value{font-size:8px}
+ .chart-label{font-size:7px;letter-spacing:-.2px}
+}
