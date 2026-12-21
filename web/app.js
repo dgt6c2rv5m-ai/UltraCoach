@@ -223,7 +223,7 @@ function markdownToHtml(markdown){
 function coachChart(title,field,rows,unit){
  const max=Math.max(1,...rows.map(x=>Number(x[field])||0));
  return '<section class="chart-card"><h4>'+title+'</h4><div class="chart-bars">'+rows.map(x=>{
-  const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=String(x.week_start||'').slice(5).replace('-','.');
+  const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=formatCoachDates(x.week_start||'');
   return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
  }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag · Balkenhöhe relativ zum Höchstwert</p></section>';
 }
