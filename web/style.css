@@ -65,3 +65,19 @@
 .recommendation-card p{margin:0}
 .recommendation-card strong{color:#fff}
 @media(min-width:700px){.recommendation-grid{grid-template-columns:1fr 1fr}.recommendation-card:first-child{grid-column:1/-1}}
+
+
+/* Next recommendation on overview; calendar-ready without assuming fixed weekdays */
+.next-recommendation-panel{margin:18px 0;padding:16px;background:linear-gradient(145deg,#172b31,#111e29);border:1px solid #345348;border-radius:15px}
+.next-recommendation-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.next-recommendation-heading .eyebrow{margin:0 0 4px}
+.next-recommendation-heading h3{font-size:17px;margin:0}
+#next-recommendation{min-width:0}
+.next-recommendation-body{font-size:14px;line-height:1.55}
+.next-recommendation-body h3,.next-recommendation-body h4{font-size:14px;color:var(--accent);margin:12px 0 5px}
+.next-recommendation-body p{margin:7px 0}
+.next-recommendation-body ul,.next-recommendation-body ol{padding-left:20px;margin:7px 0}
+.next-recommendation-body li{margin:5px 0}
+.calendar-readiness{border-top:1px solid #345348;padding-top:10px;margin:14px 0 0!important;color:var(--muted);font-size:11px}
+.calendar-readiness .pill{display:inline-block;margin-right:5px;color:var(--accent);border-color:#416b58}
+@media(max-width:420px){.next-recommendation-panel{padding:13px}.next-recommendation-heading{flex-direction:column;gap:5px}}
