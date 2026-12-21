@@ -89,7 +89,8 @@ async function generateCoachAnalysis(user,token,env){
  const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses`,{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:user.id,period_start:startDate,period_end:end,analysis_type:"weekly",summary:answer,details:{activity_count:safeActivities.length,health_records:health.length,notes:notes.length,shift_events:shifts.length},model:result.model||env.OPENAI_MODEL||"gpt-6-luna"})});
  return json({analysis:answer,saved:saved.ok,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6-luna"},200);
 }
-\nexport default {async fetch(request,env){
+
+export default {async fetch(request,env){
  const origin=request.headers.get("Origin")||"",headers=cors(origin,env.ALLOWED_ORIGIN||"");
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  const url=new URL(request.url);
