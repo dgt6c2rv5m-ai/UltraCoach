@@ -167,27 +167,9 @@ loadActivities();
 
 
 $('#garmin-health-import')?.addEventListener('click',async()=>{
- const button=$('#garmin-health-import'),status=$('#garmin-health-status'),message=$('#garmin-health-message');
- if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}
- if(!cfg.apiBaseUrl){message.textContent='Worker-URL fehlt.';return;}
- const dateKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
- const end=new Date(),start=new Date();start.setDate(start.getDate()-29);
- const toDate=dateKey(end),fromDate=dateKey(start);
- button.disabled=true;button.textContent='Gesundheitsdaten werden geladen …';status.textContent='Import läuft';message.textContent='Garmin-Gesundheitsdaten vom '+fromDate+' bis '+toDate+' werden geladen. Bitte die App geöffnet lassen.';
- try{
-  let cursor=new Date(start),saved=0,failed=[];
-  while(cursor<=end){
-   const chunkStart=new Date(cursor),chunkEnd=new Date(cursor);chunkEnd.setDate(chunkEnd.getDate()+13);if(chunkEnd>end)chunkEnd.setTime(end.getTime());
-   const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/health/import',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({fromDate:dateKey(chunkStart),toDate:dateKey(chunkEnd)})});
-   const result=await response.json();
-   if(!response.ok&&!result.metrics)throw new Error(result.error||('HTTP '+response.status));
-   saved+=result.saved||0;failed=failed.concat(result.failed||[]);
-   message.textContent='Zeitraum '+dateKey(chunkStart)+' bis '+dateKey(chunkEnd)+' verarbeitet · '+saved+' Datenbereiche gespeichert …';
-   cursor=new Date(chunkEnd);cursor.setDate(cursor.getDate()+1);
-  }
-  status.textContent=failed.length?'Teilweise geladen':'Daten geladen';
-  message.textContent='Fertig: '+saved+' Garmin-Datenbereiche gespeichert.'+(failed.length?' Nicht verfügbar/fehlgeschlagen: '+failed.map(x=>x.metric+(x.status?' ('+x.status+')':'')).join(', '):' Alle abgefragten Datenbereiche waren erreichbar.');
- }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
+ const button=$('#garmin-health-import');
+ button.disabled=true;button.textContent='Gesundheitsdaten werden aktualisiert …';
+ try{await syncRecentGarminHealth({force:true,silent:false});}
  finally{button.disabled=false;button.textContent='Gesundheitsdaten erneut laden';}
 });
 
