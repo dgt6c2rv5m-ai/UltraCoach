@@ -29,7 +29,7 @@ async function importGarmin(user,token,env,request){
 async function importGarminHealth(user,token,env,request){
  let body={};try{body=await request.json();}catch{return json({error:"invalid_json"},400);}
  const fromDate=String(body.fromDate||""),toDate=String(body.toDate||"");
- const validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+"T00:00:00Z"));
+ const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+"T00:00:00Z"));
  if(!validDate(fromDate)||!validDate(toDate)||fromDate>toDate)return json({error:"invalid_date_range"},400);
  const span=(Date.parse(toDate+"T00:00:00Z")-Date.parse(fromDate+"T00:00:00Z"))/86400000;
  if(span>13)return json({error:"date_range_too_large",maxDays:14},400);
