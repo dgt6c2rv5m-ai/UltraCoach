@@ -55,3 +55,13 @@
  .chart-value{font-size:8px}
  .chart-label{font-size:7px;letter-spacing:-.2px}
 }
+
+
+/* Recommendations: readable cards instead of long two-column rows */
+.recommendation-grid{display:grid;grid-template-columns:1fr;gap:9px;margin:12px 0 18px}
+.recommendation-card{min-width:0;background:#131f2d;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.recommendation-card h4{font-size:14px;color:var(--accent);margin:0 0 6px}
+.recommendation-card>div{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.recommendation-card p{margin:0}
+.recommendation-card strong{color:#fff}
+@media(min-width:700px){.recommendation-grid{grid-template-columns:1fr 1fr}.recommendation-card:first-child{grid-column:1/-1}}
