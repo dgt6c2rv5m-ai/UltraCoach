@@ -62,17 +62,44 @@ async function importGarminHealth(user,token,env,request){
  const failed=results.filter(x=>!x.ok).map(({metric,status,error})=>({metric,status,error}));
  return json({fromDate,toDate,saved:good.length,failed,metrics:good.map(x=>x.metric),complete:failed.length===0},good.length?200:502);
 }
-export default {async fetch(request,env){
+
+async function generateCoachAnalysis(user,token,env){
+ if(!env.OPENAI_API_KEY)return json({error:"openai_secret_missing",message:"OpenAI API key fehlt im Worker."},503);
+ const now=new Date(),end=now.toISOString().slice(0,10),startDate=new Date(now.getTime()-83*86400000).toISOString().slice(0,10);
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
+ async function readTable(table,query){
+  const r=await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`,{headers});
+  if(!r.ok)throw new Error(`database_read_${table}_${r.status}`);
+  return await r.json();
+ }
+ const [activities,health,notes,shifts]=await Promise.all([
+  readTable("activities",new URLSearchParams({select:"activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr,max_hr,avg_pace_seconds_per_km,calories",started_at:`gte.${startDate}T00:00:00Z`,order:"started_at.desc",limit:"700"})),
+  readTable("garmin_health_data",new URLSearchParams({select:"metric_type,period_start,period_end,payload",period_end:`gte.${new Date(now.getTime()-45*86400000).toISOString().slice(0,10)}`,order:"period_start.desc",limit:"32"})),
+  readTable("training_notes",new URLSearchParams({select:"note_date,category,body",note_date:`gte.${new Date(now.getTime()-90*86400000).toISOString().slice(0,10)}`,order:"note_date.desc",limit:"100"})),
+  readTable("shift_events",new URLSearchParams({select:"title,starts_at,ends_at,event_type",ends_at:`gte.${new Date(now.getTime()-14*86400000).toISOString()}`,order:"starts_at.asc",limit:"100"}))
+ ]);
+ const safeActivities=activities.map(a=>({type:a.activity_type,date:a.started_at,duration_min:a.duration_seconds==null?null:Math.round(a.duration_seconds/60),distance_km:a.distance_m==null?null:Number((a.distance_m/1000).toFixed(2)),elevation_m:a.elevation_gain_m,avg_hr:a.avg_hr,max_hr:a.max_hr,pace_sec_km:a.avg_pace_seconds_per_km,calories:a.calories}));
+ const promptData={period:{from:startDate,to:end},activity_count:safeActivities.length,activities:safeActivities,garmin_health:health.map(h=>({type:h.metric_type,from:h.period_start,to:h.period_end,data:h.payload})),training_notes:notes,shift_events:shifts};
+ const instructions=`Du bist UltraCoach, ein sorgfältiger, datenorientierter Lauf- und Backyard-Ultra-Trainingscoach. Antworte auf Deutsch. Ziel des Athleten: Backyard Ultra am 03.04.2027, angestrebte Dauer 24 Stunden bzw. ungefähr 161 km. Er arbeitet im Wechselschichtsystem; Wochenverteilung und Schlafrhythmus können deshalb unregelmäßig sein. Er möchte flexible Wochenplanung statt starrer Wochentage. Aktuelle Trainingspriorität: Belastungsverträglichkeit, Regeneration, muskuläre Dysbalancen und Rumpfstabilität; keine aggressive Steigerung. Der Nutzer nutzt 151 bpm als persönliche obere Zone-2-Grenze; gemessene HFmax 202 bpm. Berücksichtige alle Sportarten, nicht nur Laufen, und unterscheide kurze Alltags-/Pendelfahrten von echten Trainingseinheiten, soweit aus den Daten erkennbar. Bewerte nicht aus einer einzelnen Kennzahl. Berücksichtige Höhenmeter, Dauer, Intensität und Häufigkeit. Keine erfundenen Daten: kennzeichne fehlende, unvollständige oder nicht vergleichbare Werte. Garmin-Rohdaten können uneinheitlich strukturiert sein; wenn ein Gesundheits-Payload nicht eindeutig interpretierbar ist, sage das ausdrücklich. Keine medizinischen Diagnosen. Bei Warnsymptomen wie Brustschmerz, Atemnot, Fieber oder deutlicher Verschlechterung empfehle ärztliche Abklärung. Empfehlungen sollen konkret, flexibel und begründet sein. Vermeide pauschale Warnungen und vermeide es, den Nutzer unnötig zu bremsen, aber priorisiere Sicherheit.`;
+ const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,"Content-Type":"application/json"},body:JSON.stringify({model:env.OPENAI_MODEL||"gpt-6-luna",instructions,input:"Erstelle eine fundierte Trainings-Wochenanalyse auf Basis dieser Daten. Vergleiche die letzten 7 Tage mit den vorherigen Wochen, bewerte die Gesamtbelastung über alle Sportarten, Regeneration und Gesundheitsdaten, benenne Datenlücken und gib eine konkrete flexible Empfehlung für die nächsten 7 Tage. Nutze klare Abschnitte: 1. Wochenfazit 2. Belastung und Entwicklung 3. Regeneration/Gesundheit 4. Konkrete nächste Woche 5. Was noch fehlt. Daten:\\n"+JSON.stringify(promptData),store:false})});
+ if(!response.ok){const detail=(await response.text()).slice(0,700);return json({error:"openai_request_failed",status:response.status,detail},502);}
+ const result=await response.json();
+ const answer=result.output_text||((result.output||[]).flatMap(item=>item.content||[]).filter(c=>c.type==="output_text").map(c=>c.text).join("\\n"));
+ if(!answer)return json({error:"openai_empty_response"},502);
+ const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses`,{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:user.id,period_start:startDate,period_end:end,analysis_type:"weekly",summary:answer,details:{activity_count:safeActivities.length,health_records:health.length,notes:notes.length,shift_events:shifts.length},model:result.model||env.OPENAI_MODEL||"gpt-6-luna"})});
+ return json({analysis:answer,saved:saved.ok,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6-luna"},200);
+}
+\nexport default {async fetch(request,env){
  const origin=request.headers.get("Origin")||"",headers=cors(origin,env.ALLOWED_ORIGIN||"");
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  const url=new URL(request.url);
- if(url.pathname==="/health")return json({ok:true,service:"ultracoach-worker",version:"0.4.0"},200,headers);
+ if(url.pathname==="/health")return json({ok:true,service:"ultracoach-worker",version:"0.5.0"},200,headers);
  if(!origin||origin!==(env.ALLOWED_ORIGIN||""))return json({error:"origin_not_allowed"},403,headers);
  const auth=request.headers.get("Authorization")||"",token=auth.startsWith("Bearer ")?auth.slice(7):"";
  if(!token)return json({error:"authentication_required"},401,headers);
  const user=await getUser(token,env);if(!user?.id)return json({error:"invalid_session"},401,headers);
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
- if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);\n if(url.pathname==="/api/v1/coach/weekly"&&request.method==="POST")return withCors(await generateCoachAnalysis(user,token,env),headers);
  return json({error:"not_found"},404,headers);
 }};
