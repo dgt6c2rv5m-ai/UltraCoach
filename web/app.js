@@ -1,9 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
-let supabase=null,session=null;
+let supabase=null,session=null,autoSyncUser=null,syncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncRecentGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -69,6 +69,35 @@ async function loadActivities(){
   return '<article class="activity-row"><strong>'+String(a.activity_type).replace(/[<>]/g,'')+'</strong><span>'+date+' · '+[km,mins,a.avg_hr?'Ø '+a.avg_hr+' bpm':''].filter(Boolean).join(' · ')+'</span></article>';
  }).join('');
 }
+
+async function syncRecentGarmin({silent=false}={}){
+ if(syncPromise)return syncPromise;
+ if(!session?.access_token||!cfg.apiBaseUrl)return;
+ const status=$('#garmin-status'),message=$('#garmin-message'),button=$('#garmin-sync');
+ if(!silent&&button){button.disabled=true;button.textContent='Synchronisiere …';}
+ if(!silent&&status)status.textContent='Synchronisierung läuft';
+ if(message)message.textContent=silent?'Prüfe neue Garmin-Aktivitäten …':'Suche nach neuen Garmin-Aktivitäten (mit 7 Tagen Überlappung) …';
+ syncPromise=(async()=>{
+  try{
+   let start=0,cutoff=null,total=0,done=false,passes=0;
+   while(!done&&passes<20){
+    const body={start};if(cutoff)body.cutoff=cutoff;
+    const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/sync',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const result=await response.json();if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
+    cutoff=result.cutoff;start=result.nextStart;done=!!result.done;total+=result.imported||0;passes++;
+    if(!silent&&message)message.textContent='Neue Aktivitäten werden geprüft … '+total+' aktualisiert';
+   }
+   if(!done)throw new Error('Synchronisierung benötigt weitere Abschnitte. Bitte erneut versuchen.');
+   if(status)status.textContent='Synchronisiert';
+   if(message)message.textContent=total?total+' Garmin-Aktivitäten im Überlappungszeitraum geprüft/aktualisiert.':'Keine neuen Garmin-Aktivitäten gefunden.';
+   await Promise.all([loadActivities(),loadDashboard()]);
+   return {ok:true,total};
+  }catch(e){if(status)status.textContent='Synchronisierung fehlgeschlagen';if(message)message.textContent=e.message||'Unbekannter Fehler';if(!silent)throw e;return {ok:false,error:e.message||'Unbekannter Fehler'};}
+  finally{if(button){button.disabled=false;button.textContent='Neue Aktivitäten synchronisieren';}syncPromise=null;}
+ })();
+ return syncPromise;
+}
+$('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();}catch{}});
 $('#garmin-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-import'),status=$('#garmin-status'),message=$('#garmin-message');
  if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}
@@ -87,7 +116,7 @@ $('#garmin-import')?.addEventListener('click',async()=>{
   if(!done)message.textContent+=' Tippe erneut auf Importieren, um fortzufahren.';
   await Promise.all([loadActivities(),loadDashboard()]);
  }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
- finally{button.disabled=false;button.textContent='Garmin-Historie importieren';}
+ finally{button.disabled=false;button.textContent='Gesamte Garmin-Historie importieren';}
 });
 loadActivities();
 
@@ -191,8 +220,10 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
  const button=$('#run-coach-analysis'),status=$('#coach-status'),output=$('#coach-output');
  if(!session?.access_token){status.textContent='Bitte melde dich erneut an.';return;}
  if(!cfg.apiBaseUrl){status.textContent='Worker-URL fehlt.';return;}
- button.disabled=true;button.textContent='Analyse läuft …';status.textContent='Trainings- und Gesundheitsdaten werden ausgewertet.';output.textContent='';
+ button.disabled=true;button.textContent='Analyse läuft …';status.textContent='Garmin wird synchronisiert; danach werden deine Trainings- und Gesundheitsdaten ausgewertet.';output.textContent='';
  try{
+  const sync=await syncRecentGarmin({silent:false});if(!sync?.ok)throw new Error(sync?.error||'Garmin-Synchronisierung fehlgeschlagen.');
+  status.textContent='Synchronisierung abgeschlossen. Trainings- und Gesundheitsdaten werden ausgewertet.';
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/weekly',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
