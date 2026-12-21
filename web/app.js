@@ -235,8 +235,9 @@ async function loadLatestCoachAnalysis(){
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/latest',{headers:{Authorization:'Bearer '+session.access_token}});
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
-  if(!result.found){status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
+  if(!result.found){renderOverviewRecommendation('');status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
   renderCoachReport(output,result);
+  renderOverviewRecommendation(result.analysis||'');
   const created=formatCoachDateTime(result.created_at);
   status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
@@ -286,6 +287,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
   renderCoachReport(output,result);
+  renderOverviewRecommendation(result.analysis||'');
   status.textContent='Analyse erstellt · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(result.saved?' · gespeichert':' · nicht gespeichert');
  }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
  finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
