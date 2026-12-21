@@ -138,7 +138,13 @@ function markdownToHtml(markdown){
    flushParagraph();flushList();const cells=x=>x.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
    const head=cells(trim);i+=2;let rows=[];
    while(i<lines.length&&isTableLine(lines[i].trim())){rows.push(cells(lines[i]));i++;}
-   i--;out.push('<div class="report-table-wrap"><table class="report-table"><thead><tr>'+head.map(c=>'<th>'+inlineMarkdown(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+head.map((_,n)=>'<td>'+inlineMarkdown(r[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');continue;
+   i--;
+   if(head[0]?.toLowerCase().includes('baustein')&&head[1]?.toLowerCase().includes('umsetzung')){
+    out.push('<div class="recommendation-grid">'+rows.map(r=>'<article class="recommendation-card"><h4>'+inlineMarkdown(r[0]||'Empfehlung')+'</h4><div>'+inlineMarkdown(r[1]||'')+'</div></article>').join('')+'</div>');
+   }else{
+    out.push('<div class="report-table-wrap"><table class="report-table"><thead><tr>'+head.map(c=>'<th>'+inlineMarkdown(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+head.map((_,n)=>'<td>'+inlineMarkdown(r[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');
+   }
+   continue;
   }
   const h=trim.match(/^(#{1,3})\s+(.+)$/);
   if(h){flushParagraph();flushList();const level=h[1].length;out.push('<h'+(level+1)+'>'+inlineMarkdown(h[2])+'</h'+(level+1)+'>');continue;}
