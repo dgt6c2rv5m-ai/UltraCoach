@@ -100,6 +100,7 @@ async function loadActivities(){
  activityData=data||[];
  renderActivities();
 }
+$('#activity-filter')?.addEventListener('change',renderActivities);
 
 async function syncRecentGarmin({silent=false}={}){
  if(syncPromise)return syncPromise;
