@@ -56,18 +56,49 @@ async function loadDashboard(){
  if(note)note.textContent=week.length?('Aktuelle Woche · '+start.split('-').reverse().join('.')+' bis '+end.split('-').reverse().join('.')+' · '+run.length+' Läufe, '+bike.length+' Radeinheiten und '+other.length+' weitere Einheiten.'):'Für diese Woche sind noch keine Aktivitäten vorhanden. Deine '+(data||[]).length+' importierten Aktivitäten bleiben in der Historie sichtbar.';
 }
 
+let activityData=[];
+function activityCategory(type){
+ const t=String(type||'').toLowerCase();
+ if(/run|running|trail|treadmill|walk|hike/.test(t))return 'run';
+ if(/cycl|bik|ride/.test(t))return 'bike';
+ return 'other';
+}
+function activityName(type){
+ const t=String(type||'').toLowerCase();
+ const names=[[/trail_run|trailrun/,'Trailrunning'],[/treadmill_running|treadmill/,'Laufband'],[/running|run/,'Laufen'],[/cycling|bike|biking|ride/,'Radfahren'],[/strength_training|strength/,'Krafttraining'],[/yoga/,'Yoga'],[/pilates/,'Pilates'],[/swimming|swim/,'Schwimmen'],[/hiking|hike/,'Wandern'],[/walking|walk/,'Gehen'],[/rowing/,'Rudern']];
+ return names.find(([re])=>re.test(t))?.[1]||String(type||'Sport').replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+}
+function renderActivities(){
+ const box=$('#activity-list');if(!box)return;
+ const filter=$('#activity-filter')?.value||'all';
+ const rows=activityData.filter(a=>filter==='all'||activityCategory(a.activity_type)===filter);
+ if(!rows.length){box.innerHTML='<div class="activity-empty">Für diesen Filter sind keine Aktivitäten vorhanden.</div>';return;}
+ box.innerHTML=rows.map(a=>{
+  const type=activityName(a.activity_type),date=new Date(a.started_at);
+  const day=date.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+  const time=date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  const seconds=Number(a.duration_seconds)||0,meters=Number(a.distance_m)||0,km=meters/1000;
+  const duration=seconds>=3600?Math.floor(seconds/3600)+' h '+Math.round((seconds%3600)/60)+' min':Math.round(seconds/60)+' min';
+  const isRun=activityCategory(a.activity_type)==='run'&&km>0&&seconds>0;
+  const pace=isRun?Math.floor(seconds/km/60)+':'+String(Math.round(seconds/km)%60).padStart(2,'0')+' min/km':'';
+  const metrics=[];
+  if(km>0)metrics.push('<div><small>Distanz</small><strong>'+(km).toFixed(km>=10?1:2).replace('.',',')+' km</strong></div>');
+  if(seconds>0)metrics.push('<div><small>Dauer</small><strong>'+duration+'</strong></div>');
+  if(pace)metrics.push('<div><small>Ø Pace</small><strong>'+pace+'</strong></div>');
+  if(a.avg_hr)metrics.push('<div><small>Ø Puls</small><strong>'+Math.round(a.avg_hr)+' bpm</strong></div>');
+  if(a.elevation_gain_m)metrics.push('<div><small>Höhenmeter</small><strong>'+Math.round(a.elevation_gain_m).toLocaleString('de-DE')+' m</strong></div>');
+  const icon=activityCategory(a.activity_type)==='run'?'🏃':activityCategory(a.activity_type)==='bike'?'🚴':'🏋️';
+  return '<article class="activity-card"><div class="activity-card-top"><span class="activity-kind"><span class="activity-icon">'+icon+'</span><strong>'+escapeHtml(type)+'</strong></span><span class="activity-time">'+day+' · '+time+'</span></div><div class="activity-metrics">'+metrics.join('')+'</div></article>';
+ }).join('');
+}
 async function loadActivities(){
  if(!supabase||!session)return;
  const box=$('#activity-list');if(!box)return;
- const {data,error}=await supabase.from('activities').select('activity_type,started_at,distance_m,duration_seconds,avg_hr').order('started_at',{ascending:false}).limit(30);
+ box.innerHTML='<div class="activity-empty">Aktivitäten werden geladen …</div>';
+ const {data,error}=await supabase.from('activities').select('activity_type,started_at,distance_m,duration_seconds,avg_hr,elevation_gain_m').order('started_at',{ascending:false}).limit(100);
  if(error){box.textContent='Aktivitäten konnten nicht geladen werden: '+error.message;return;}
- if(!data?.length){box.textContent='Noch keine Aktivitäten importiert.';return;}
- box.innerHTML=data.map(a=>{
-  const date=new Date(a.started_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});
-  const km=a.distance_m!=null?(a.distance_m/1000).toFixed(2).replace('.',',')+' km':'';
-  const mins=a.duration_seconds!=null?Math.round(a.duration_seconds/60)+' min':'';
-  return '<article class="activity-row"><strong>'+String(a.activity_type).replace(/[<>]/g,'')+'</strong><span>'+date+' · '+[km,mins,a.avg_hr?'Ø '+a.avg_hr+' bpm':''].filter(Boolean).join(' · ')+'</span></article>';
- }).join('');
+ activityData=data||[];
+ renderActivities();
 }
 
 async function syncRecentGarmin({silent=false}={}){
@@ -220,10 +251,11 @@ function markdownToHtml(markdown){
  }
  flushParagraph();flushList();return out.join('');
 }
+function formatChartDate(value){const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return match?match[3]+'.'+match[2]:formatCoachDates(value||'');}
 function coachChart(title,field,rows,unit){
  const max=Math.max(1,...rows.map(x=>Number(x[field])||0));
  return '<section class="chart-card"><h4>'+title+'</h4><div class="chart-bars">'+rows.map(x=>{
-  const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=formatCoachDates(x.week_start||'');
+  const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=formatChartDate(x.week_start||'');
   return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
  }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag · Balkenhöhe relativ zum Höchstwert</p></section>';
 }
