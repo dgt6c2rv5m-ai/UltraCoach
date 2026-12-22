@@ -81,3 +81,22 @@
 .calendar-readiness{border-top:1px solid #345348;padding-top:10px;margin:14px 0 0!important;color:var(--muted);font-size:11px}
 .calendar-readiness .pill{display:inline-block;margin-right:5px;color:var(--accent);border-color:#416b58}
 @media(max-width:420px){.next-recommendation-panel{padding:13px}.next-recommendation-heading{flex-direction:column;gap:5px}}
+
+
+/* Readable activity history cards */
+.activity-toolbar{display:flex;align-items:center;gap:12px;margin:18px 0 12px}
+.activity-toolbar label{margin:0;white-space:nowrap;font-size:12px}
+.activity-toolbar select{min-width:0;flex:1;background:#0b1420;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:13px}
+.activity-list{display:grid;grid-template-columns:1fr;gap:9px}
+.activity-card{min-width:0;padding:13px 14px;background:#0d1722;border:1px solid var(--line);border-radius:13px}
+.activity-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.activity-kind{display:flex;align-items:center;gap:9px;min-width:0}
+.activity-kind strong{font-size:14px}
+.activity-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;background:#1a2b38;border-radius:10px;font-size:17px}
+.activity-time{font-size:11px;color:var(--muted);text-align:right;line-height:1.4}
+.activity-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.activity-metrics small{display:block;color:var(--muted);font-size:10px}
+.activity-metrics strong{display:block;font-size:13px;font-weight:650;margin-top:2px;white-space:nowrap}
+.activity-empty{padding:18px;text-align:center;border:1px dashed #3b5267;border-radius:12px;color:var(--muted);font-size:13px}
+.activity-footnote{font-size:11px;color:var(--muted);margin:12px 0 0}
+@media(max-width:420px){.activity-toolbar{align-items:flex-start;flex-direction:column;gap:6px}.activity-toolbar select{width:100%}.activity-card{padding:11px}.activity-time{font-size:10px}.activity-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
