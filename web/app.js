@@ -434,6 +434,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
    if(!health?.ok)throw new Error('Gesundheitsdaten: '+(health?.error||'Synchronisierung fehlgeschlagen'));
    if(status)status.textContent='Alle Garmin-Daten sind aktuell. '+(health.skipped?'Gesundheitsdaten waren bereits aktuell.':health.saved+' Gesundheitsdatenbereiche aktualisiert.');
    await Promise.all([loadDashboard(),loadActivities()]);
+   await loadCoachPlanStatus();
    return {ok:true,activities,health};
   }catch(e){
    if(status)status.textContent='Aktualisierung unvollständig: '+(e.message||'Unbekannter Fehler');
