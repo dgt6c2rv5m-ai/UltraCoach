@@ -198,7 +198,9 @@ function renderRecoveryChart(weeks){
  const box=$('#recovery-load-chart');if(!box)return;
  if(!weeks.length){box.innerHTML='<p class="muted">Keine Aktivitäten im gewählten Zeitraum.</p>';return;}
  const max=Math.max(1,...weeks.map(w=>w.hours));
- box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track"><div class="recovery-week-bar" style="width:'+Math.max(1,w.hours/max*100)+'%"></div></div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('');
+ const keys=['Laufen','Radfahren','Schwimmen','Kraft','Beweglichkeit','Sonstiges'];
+ const colors={Laufen:'#a9dfc2',Radfahren:'#83b9d1',Schwimmen:'#7298d2',Kraft:'#d5b17b',Beweglichkeit:'#ba9bd8',Sonstiges:'#82909e'};
+ box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track">'+keys.map(k=>w.types[k]>0?'<i style="width:'+(w.types[k]/max*100)+'%;background:'+colors[k]+'"></i>':'').join('')+'</div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('')+'<div class="recovery-legend">'+keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')+'</div>';
 }
 async function loadLoadRecovery(range=recoveryRange){
  recoveryRange=range;
@@ -209,7 +211,7 @@ async function loadLoadRecovery(range=recoveryRange){
   const now=new Date(),start=new Date(now.getTime()-range*7*86400000),startIso=start.toISOString();
   let activities=[],offset=0;
   while(true){
-   const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr_bpm,raw_data').gte('started_at',startIso).order('started_at',{ascending:true}).range(offset,offset+999);
+   const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr,raw_data').gte('started_at',startIso).order('started_at',{ascending:true}).range(offset,offset+999);
    if(error)throw error;
    activities=activities.concat(data||[]);if(!data||data.length<1000||offset>=10000)break;offset+=1000;
   }
@@ -226,8 +228,8 @@ async function loadLoadRecovery(range=recoveryRange){
   recoveryText('#recovery-load',loads.length?loads.reduce((a,b)=>a+b,0).toLocaleString('de-DE',{maximumFractionDigits:0}):'–');
   recoveryText('#recovery-load-sub',loads.length?loads.length+' von '+recent.length+' Einheiten mit Garmin-Last':'Garmin-Last nicht ausreichend verfügbar');
   const weekMap=new Map();
-  for(let i=0;i<range;i++){const d=new Date(now.getTime()-(range-1-i)*7*86400000);const monday=new Date(d);monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const key=monday.toISOString().slice(0,10);if(!weekMap.has(key))weekMap.set(key,{key,label:key.slice(8,10)+'.'+key.slice(5,7)+'.',hours:0,sessions:0});}
-  activities.forEach(x=>{const d=new Date(x.started_at),monday=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const w=weekMap.get(monday.toISOString().slice(0,10));if(w){w.hours+=recoveryNum(x.duration_seconds)/3600;w.sessions++;}});
+  for(let i=0;i<range;i++){const d=new Date(now.getTime()-(range-1-i)*7*86400000);const monday=new Date(d);monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const key=monday.toISOString().slice(0,10);if(!weekMap.has(key))weekMap.set(key,{key,label:key.slice(8,10)+'.'+key.slice(5,7)+'.',hours:0,sessions:0,types:{'Laufen':0,'Radfahren':0,'Schwimmen':0,'Kraft':0,'Beweglichkeit':0,'Sonstiges':0}});}
+  activities.forEach(x=>{const d=new Date(x.started_at),monday=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const w=weekMap.get(monday.toISOString().slice(0,10));if(w){const h=recoveryNum(x.duration_seconds)/3600;w.hours+=h;w.sessions++;const type=recoveryType(x.activity_type);w.types[type]=(w.types[type]||0)+h;}});
   renderRecoveryChart([...weekMap.values()]);
   const zoneTotals=[0,0,0,0,0];
   activities.forEach(x=>{const raw=recoveryObj(x.raw_data)||{};for(let i=1;i<=5;i++)zoneTotals[i-1]+=recoveryNum(raw['hrTimeInZone_'+i]);});
