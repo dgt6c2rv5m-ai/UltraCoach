@@ -353,7 +353,7 @@ async function googleTrainingEvent(user,token,env,request){
   return json({saved:true,updated:!!existing.items?.length,calendar:"Training",event:{id:saved.id,summary:saved.summary,start:saved.start?.dateTime,end:saved.end?.dateTime,htmlLink:saved.htmlLink}});
  }catch(e){return json({error:e.message||"google_training_event_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
 }
-\nexport default {async fetch(request,env){
+export default {async fetch(request,env){
  const origin=request.headers.get("Origin")||"",headers=cors(origin,env.ALLOWED_ORIGIN||"");
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  const url=new URL(request.url);
