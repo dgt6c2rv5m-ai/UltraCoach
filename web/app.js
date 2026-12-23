@@ -377,7 +377,8 @@ async function syncRecentGarmin({silent=false,skipStrava=false}={}){
    if(status)status.textContent='Synchronisiert';
    if(message)message.textContent=total?total+' Garmin-Aktivitäten im Überlappungszeitraum geprüft/aktualisiert.':'Keine neuen Garmin-Aktivitäten gefunden.';
    await Promise.all([loadActivities(),loadDashboard()]);
-   return {ok:true,total};
+   const strava=skipStrava?null:await syncStravaActivities({silent:true});
+   return {ok:true,total,strava};
   }catch(e){if(status)status.textContent='Synchronisierung fehlgeschlagen';if(message)message.textContent=e.message||'Unbekannter Fehler';if(!silent)throw e;return {ok:false,error:e.message||'Unbekannter Fehler'};}
   finally{if(button){button.disabled=false;button.textContent='Neue Aktivitäten synchronisieren';}syncPromise=null;}
  })();
