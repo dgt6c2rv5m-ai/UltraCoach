@@ -20,17 +20,56 @@ if(!configured)$('#auth-message').textContent='Noch nicht eingerichtet: Supabase
 render();
 
 
-async function loadDashboard(){
+let dashboardMode='week';
+async function loadDashboard(mode=dashboardMode){
+ dashboardMode=mode;
  if(!supabase||!session)return;
- const note=$('#dashboard-note');if(note)note.textContent='Lade deine Trainingswoche …';
- const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
- if(error){if(note)note.textContent='Wochenwerte konnten nicht geladen werden: '+error.message;return;}
+ const note=$('#dashboard-note');
+ const toggle=(id,active)=>{const b=$(id);if(b){b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}};
+ toggle('#stats-week',mode==='week');toggle('#stats-year',mode==='year');
+ const weekly=$('#weekly-stats'),annual=$('#annual-stats');
+ if(weekly)weekly.hidden=mode!=='week';
+ if(annual)annual.hidden=mode!=='year';
+ if(note)note.textContent=mode==='week'?'Lade deine Trainingswoche …':'Lade deine Jahresstatistik …';
  const berlinDate=value=>{
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
   const get=t=>parts.find(p=>p.type===t)?.value||'';
   return get('year')+'-'+get('month')+'-'+get('day');
  };
  const today=berlinDate(new Date());
+ const year=Number(today.slice(0,4));
+ const sum=(arr,key)=>arr.reduce((v,a)=>v+(Number(a[key])||0),0);
+ const km=n=>(n/1000).toFixed(1).replace('.',',');
+ const hours=n=>(n/3600).toFixed(1).replace('.',',')+' h';
+ if(mode==='year'){
+  const yearStart=year+'-01-01',nextYear=(year+1)+'-01-01';
+  let data=[],offset=0;
+  while(true){
+   const {data:page,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m').gte('started_at',yearStart).lt('started_at',nextYear).order('started_at',{ascending:true}).range(offset,offset+999);
+   if(error){if(note)note.textContent='Jahreswerte konnten nicht geladen werden: '+error.message;return;}
+   data=data.concat(page||[]);
+   if(!page||page.length<1000)break;
+   offset+=1000;
+   if(offset>=20000)break;
+  }
+  const isRun=a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''));
+  const isBike=a=>/cycl|bik|virtual_ride/i.test(String(a.activity_type||''));
+  const isSwim=a=>/swim/i.test(String(a.activity_type||''));
+  const isStrength=a=>/strength|weight_training|weightlifting|gym|fitness_equipment/i.test(String(a.activity_type||''));
+  const runs=data.filter(isRun),bikes=data.filter(isBike),swims=data.filter(isSwim),strength=data.filter(isStrength);
+  $('#year-run-km').textContent=km(sum(runs,'distance_m'));
+  $('#year-bike-km').textContent=km(sum(bikes,'distance_m'));
+  $('#year-swim-km').textContent=km(sum(swims,'distance_m'));
+  $('#year-strength-hours').textContent=hours(sum(strength,'duration_seconds'));
+  $('#year-run-sub').textContent=runs.length+' Laufeinheiten';
+  $('#year-bike-sub').textContent=bikes.length+' Radeinheiten';
+  $('#year-swim-sub').textContent=swims.length+' Schwimmeinheiten';
+  $('#year-strength-sub').textContent=strength.length+' Krafttrainings';
+  if(note)note.textContent='Kalenderjahr '+year+' · Stand '+today.split('-').reverse().join('.')+' · '+data.length+' Aktivitäten ausgewertet.';
+  return;
+ }
+ const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
+ if(error){if(note)note.textContent='Wochenwerte konnten nicht geladen werden: '+error.message;return;}
  const date=new Date(today+'T12:00:00Z');
  const day=(date.getUTCDay()+6)%7;
  date.setUTCDate(date.getUTCDate()-day);
@@ -40,10 +79,7 @@ async function loadDashboard(){
  const week=(data||[]).filter(a=>{const d=berlinDate(a.started_at);return d>=start&&d<end;});
  const isRun=a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''));
  const isBike=a=>/cycl|bik|virtual_ride/i.test(String(a.activity_type||''));
- const sum=(arr,key)=>arr.reduce((v,a)=>v+(Number(a[key])||0),0);
  const run=week.filter(isRun),bike=week.filter(isBike),other=week.filter(a=>!isRun(a)&&!isBike(a));
- const km=n=>(n/1000).toFixed(1).replace('.',',');
- const hours=n=>(n/3600).toFixed(1).replace('.',',')+' h';
  $('#week-run-km').textContent=km(sum(run,'distance_m'));
  $('#week-run-sub').textContent=run.length+' Lauf'+(run.length===1?'':'einheiten');
  $('#week-hours').textContent=hours(sum(week,'duration_seconds'));
@@ -53,8 +89,10 @@ async function loadDashboard(){
  $('#week-bike-km').textContent=km(sum(bike,'distance_m'));
  $('#week-elevation').textContent=Math.round(sum(week,'elevation_gain_m')).toLocaleString('de-DE')+' m';
  $('#week-other-count').textContent=String(other.length);
- if(note)note.textContent=week.length?('Aktuelle Woche · '+start.split('-').reverse().join('.')+' bis '+end.split('-').reverse().join('.')+' · '+run.length+' Läufe, '+bike.length+' Radeinheiten und '+other.length+' weitere Einheiten.'):'Für diese Woche sind noch keine Aktivitäten vorhanden. Deine '+(data||[]).length+' importierten Aktivitäten bleiben in der Historie sichtbar.';
+ if(note)note.textContent=week.length?('Aktuelle Woche · '+start.split('-').reverse().join('.')+' bis '+end.split('-').reverse().join('.')+' · '+run.length+' Läufe, '+bike.length+' Radeinheiten und '+other.length+' weitere Einheiten.'):'Für diese Woche sind noch keine Aktivitäten vorhanden. Deine '+(data||[]).length+' zuletzt importierten Aktivitäten bleiben in der Historie sichtbar.';
 }
+$('#stats-week')?.addEventListener('click',()=>loadDashboard('week'));
+$('#stats-year')?.addEventListener('click',()=>loadDashboard('year'));
 
 let activityData=[];
 function activityCategory(type){
