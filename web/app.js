@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -178,6 +178,90 @@ async function loadDashboard(mode=dashboardMode){
 }
 $('#stats-week')?.addEventListener('click',()=>loadDashboard('week'));
 $('#stats-year')?.addEventListener('click',()=>loadDashboard('year'));
+
+let recoveryRange=12;
+function recoveryObj(value){if(value==null)return null;if(typeof value==='string'){try{return JSON.parse(value)}catch{return null}}return value;}
+function recoveryArr(value){const x=recoveryObj(value);return Array.isArray(x)?x:[];}
+function recoveryNum(value){const n=Number(value);return Number.isFinite(n)?n:0;}
+function recoveryType(type){
+ const t=String(type||'').toLowerCase();
+ if(/run|running|trail_run|treadmill|walk|hike/.test(t))return 'Laufen';
+ if(/cycl|bik|ride/.test(t))return 'Radfahren';
+ if(/swim/.test(t))return 'Schwimmen';
+ if(/strength|weight|gym|fitness/.test(t))return 'Kraft';
+ if(/yoga|pilates|mobility|stretch/.test(t))return 'Beweglichkeit';
+ return 'Sonstiges';
+}
+function recoveryDate(value){return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));}
+function recoveryText(id,value){const el=$(id);if(el)el.textContent=value;}
+function renderRecoveryChart(weeks){
+ const box=$('#recovery-load-chart');if(!box)return;
+ if(!weeks.length){box.innerHTML='<p class="muted">Keine Aktivitäten im gewählten Zeitraum.</p>';return;}
+ const max=Math.max(1,...weeks.map(w=>w.hours));
+ box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track"><div class="recovery-week-bar" style="width:'+Math.max(1,w.hours/max*100)+'%"></div></div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('');
+}
+async function loadLoadRecovery(range=recoveryRange){
+ recoveryRange=range;
+ const root=$('#load-recovery');if(!root||!supabase||!session)return;
+ root.querySelectorAll('[data-recovery-range]').forEach(b=>b.classList.toggle('active',Number(b.dataset.recoveryRange)===range));
+ recoveryText('#recovery-data-status','Lade Daten …');
+ try{
+  const now=new Date(),start=new Date(now.getTime()-range*7*86400000),startIso=start.toISOString();
+  let activities=[],offset=0;
+  while(true){
+   const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr_bpm,raw_data').gte('started_at',startIso).order('started_at',{ascending:true}).range(offset,offset+999);
+   if(error)throw error;
+   activities=activities.concat(data||[]);if(!data||data.length<1000||offset>=10000)break;offset+=1000;
+  }
+  const healthResult=await supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(32);
+  if(healthResult.error)throw healthResult.error;
+  const health=healthResult.data||[];
+  const byType=type=>health.filter(x=>x.metric_type===type).flatMap(x=>{const p=recoveryObj(x.payload);return Array.isArray(p)?p:(p?.data&&Array.isArray(p.data)?p.data:[p]);}).filter(Boolean);
+  const recent=activities.filter(x=>new Date(x.started_at)>=new Date(now.getTime()-7*86400000));
+  const sum=(arr,key)=>arr.reduce((v,x)=>v+recoveryNum(x[key]),0);
+  const runs=recent.filter(x=>recoveryType(x.activity_type)==='Laufen');
+  recoveryText('#recovery-hours',(sum(recent,'duration_seconds')/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h');
+  recoveryText('#recovery-run-km',(sum(runs,'distance_m')/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km');
+  const loads=recent.map(x=>recoveryNum(recoveryObj(x.raw_data)?.activityTrainingLoad)).filter(x=>x>0);
+  recoveryText('#recovery-load',loads.length?loads.reduce((a,b)=>a+b,0).toLocaleString('de-DE',{maximumFractionDigits:0}):'–');
+  recoveryText('#recovery-load-sub',loads.length?loads.length+' von '+recent.length+' Einheiten mit Garmin-Last':'Garmin-Last nicht ausreichend verfügbar');
+  const weekMap=new Map();
+  for(let i=0;i<range;i++){const d=new Date(now.getTime()-(range-1-i)*7*86400000);const monday=new Date(d);monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const key=monday.toISOString().slice(0,10);if(!weekMap.has(key))weekMap.set(key,{key,label:key.slice(8,10)+'.'+key.slice(5,7)+'.',hours:0,sessions:0});}
+  activities.forEach(x=>{const d=new Date(x.started_at),monday=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const w=weekMap.get(monday.toISOString().slice(0,10));if(w){w.hours+=recoveryNum(x.duration_seconds)/3600;w.sessions++;}});
+  renderRecoveryChart([...weekMap.values()]);
+  const zoneTotals=[0,0,0,0,0];
+  activities.forEach(x=>{const raw=recoveryObj(x.raw_data)||{};for(let i=1;i<=5;i++)zoneTotals[i-1]+=recoveryNum(raw['hrTimeInZone_'+i]);});
+  const zoneMax=Math.max(1,...zoneTotals);
+  const zoneBox=$('#recovery-zones');
+  zoneBox.innerHTML=zoneTotals.map((v,i)=>'<div class="recovery-zone"><span>Zone '+(i+1)+(i===1?' · bis 151 bpm':'')+'</span><div><i style="width:'+(v/zoneMax*100)+'%"></i></div><strong>'+(v/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong></div>').join('');
+  const daily=byType('daily_summary').sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||'')));
+  const latest=daily[0]||{};
+  const hrv=byType('hrv').flatMap(x=>x.hrvSummaries||[]).sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||'')))[0]||{};
+  const batteries=byType('body_battery').sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0]||{};
+  const sleeps=byType('sleep').filter(x=>recoveryNum(x.sleepTimeSeconds)>0||recoveryNum(x.deepSleepSeconds)>0||recoveryNum(x.lightSleepSeconds)>0).sort((a,b)=>String(b.calendarDate||b.sleepStartTimestampLocal||'').localeCompare(String(a.calendarDate||a.sleepStartTimestampLocal||'')));
+  const sleep=sleeps[0]||{};
+  const hrvValue=hrv.lastNightAvg??hrv.weeklyAvg;
+  recoveryText('#recovery-hrv',hrvValue!=null?Math.round(recoveryNum(hrvValue)):'–');
+  recoveryText('#recovery-hrv-sub',hrv.lastNightAvg!=null?'letzte Nacht · ms':(hrv.weeklyAvg!=null?'Wochenmittel · ms':'keine Messung'));
+  recoveryText('#recovery-rhr',latest.heartRate?.restingValue!=null?String(latest.heartRate.restingValue):'–');
+  const bb=latest.bodyBattery?.latestValue??batteries.bodyBatteryValuesArray?.at(-1)?.[1];
+  recoveryText('#recovery-bb',bb!=null?String(bb):'–');
+  recoveryText('#recovery-bb-sub',latest.calendarDate||batteries.date||'keine Messung');
+  const sleepSeconds=recoveryNum(sleep.sleepTimeSeconds||sleep.deepSleepSeconds+sleep.lightSleepSeconds+sleep.remSleepSeconds);
+  recoveryText('#recovery-sleep',sleepSeconds?Math.floor(sleepSeconds/3600)+' h '+Math.round((sleepSeconds%3600)/60)+' min':'–');
+  recoveryText('#recovery-sleep-sub',sleep.calendarDate||'keine auswertbare Schlafdauer');
+  const days=[latest.calendarDate,hrv.calendarDate,batteries.date].filter(Boolean);
+  const coverage=health.length?('Gesundheitsdaten: '+[...new Set(health.map(x=>x.period_start))].length+' gespeicherte Tage im aktuellen Abruf; älteste verfügbare Daten '+health.map(x=>x.period_start).sort()[0]+'.'): 'Noch keine Garmin-Gesundheitsdaten gespeichert.';
+  recoveryText('#recovery-data-status',activities.length+' Aktivitäten');
+  recoveryText('#recovery-footnote',coverage+' · Die 12-/26-Wochen-Ansicht zeigt Trainingsdaten; Erholungstrends sind erst nach längerer Datensammlung belastbar.');
+  let interpretation='Die Erholung wird noch nicht bewertet: Es fehlen ausreichend aktuelle Schlaf-, HRV- oder Ruhepulswerte. Die Trainingsbelastung bleibt sichtbar, aber daraus allein folgt keine Freigabe für harte Einheiten.';
+  if(hrv.status==='LOW'||(hrvValue!=null&&hrv.baseline?.lowUpper!=null&&hrvValue<hrv.baseline.lowUpper))interpretation='HRV liegt unter deinem Garmin-Basisbereich. Das ist ein Hinweis, zusammen mit Ruhepuls, Schlaf, subjektivem Gefühl und Schichtdienst zu prüfen – kein alleiniger Grund für eine Trainingsentscheidung.';
+  else if(hrv.status==='BALANCED'&&hrvValue!=null&&latest.heartRate?.restingValue!=null)interpretation='Die zuletzt verfügbaren HRV-Werte liegen im Garmin-Basisbereich. Das ist ein positives Signal, ersetzt aber nicht die gemeinsame Betrachtung von Schlaf, Ruhepuls, Trainingslast und deinem Befinden.';
+  recoveryText('#recovery-interpretation',interpretation);
+ }catch(e){recoveryText('#recovery-data-status','Daten nicht geladen');recoveryText('#recovery-footnote','Dashboard konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler'));}
+}
+document.querySelectorAll('[data-recovery-range]').forEach(b=>b.addEventListener('click',()=>loadLoadRecovery(Number(b.dataset.recoveryRange))));
+
 
 let activityData=[];
 function activityCategory(type){
