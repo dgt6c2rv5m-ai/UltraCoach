@@ -228,3 +228,9 @@
 .recovery-interpretation{font-size:13px;line-height:1.55;border-left:3px solid var(--blue);padding:9px 12px;background:#0d1722;border-radius:0 9px 9px 0}
 .recovery-footnote{font-size:11px;line-height:1.5;margin-top:14px}
 @media(max-width:420px){.recovery-metrics strong{font-size:18px}.recovery-zone{grid-template-columns:105px minmax(0,1fr) 40px}.recovery-week{grid-template-columns:38px minmax(0,1fr) 38px 38px;gap:5px}}
+
+.recovery-week-track{display:flex}
+.recovery-week-track i{display:block;height:100%;min-width:1px}
+.recovery-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:9px 0 0}
+.recovery-legend span{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--muted)}
+.recovery-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
