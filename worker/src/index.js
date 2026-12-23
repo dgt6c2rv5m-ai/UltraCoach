@@ -447,7 +447,7 @@ function findCommute(a,events){
 function strengthDetail(sets,notes){
  const groups=new Map();for(const s of sets){const k=Number(s.exercise_order)||1;if(!groups.has(k))groups.set(k,{name:s.exercise_name,sets:[]});groups.get(k).sets.push(s);}
  const lines=["[UltraCoach Krafttraining]"];
- for(const g of [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"))){g.sets.sort((a,b)=>a.set_number-b.set_number);lines.push(g.name+": "+g.sets.map(s=>(s.weight_kg==null?"Körpergewicht":String(s.weight_kg).replace(".",",")+" kg")+" × "+s.repetitions).join(" · "));}
+ for(const g of [...groups.values()]){g.sets.sort((a,b)=>a.set_number-b.set_number);lines.push(g.name+": "+g.sets.map(s=>(s.weight_kg==null?"Körpergewicht":String(s.weight_kg).replace(".",",")+" kg")+" × "+s.repetitions).join(" · "));}
  if(notes)lines.push("Notiz: "+String(notes).slice(0,500));lines.push("[/UltraCoach Krafttraining]");return lines.join("\n");
 }
 async function syncStravaActivities(user,token,env){
