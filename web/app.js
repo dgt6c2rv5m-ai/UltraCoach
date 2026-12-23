@@ -348,7 +348,6 @@ async function loadLatestCoachAnalysis(){
   renderCoachReport(output,result);
   renderOverviewRecommendation(result.analysis||'');
   renderCalendarTrainingSchedule(result.training_schedule||[]);
-  renderCalendarTrainingSchedule(result.training_schedule||[]);
   const created=formatCoachDateTime(result.created_at);
   status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
@@ -470,6 +469,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status)+(result.detail?' – '+result.detail:''));
   renderCoachReport(output,result);
   renderOverviewRecommendation(result.analysis||'');
+  renderCalendarTrainingSchedule(result.training_schedule||[]);
   status.textContent='Analyse erstellt · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(result.saved?' · gespeichert':' · nicht gespeichert');
  }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
  finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
