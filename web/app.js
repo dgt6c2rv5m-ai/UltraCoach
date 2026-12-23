@@ -361,7 +361,7 @@ function loadCalendarPlanningPanel(){
  .then(data=>{
   const events=Array.isArray(data.events)?data.events:[];
   list.innerHTML=events.length?'<p class="muted">Deine eingetragenen Dienste und Urlaubstermine:</p><div class="calendar-shift-items">'+events.map(e=>{
-   const start=e.start?new Date(e.start):null,end=e.end?new Date(e.end):null;
+   const start=e.start?new Date(e.allDay?e.start+'T12:00:00':e.start):null,end=e.end?new Date(e.allDay?e.end+'T12:00:00':e.end):null;
    const date=start&&!Number.isNaN(start.getTime())?start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'}):escapeHtml(e.start||'');
    const time=e.allDay?'Ganztägig':start?start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+(end?' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):''):'';
    return '<div class="calendar-shift-item"><strong>'+escapeHtml(e.title)+'</strong><span>'+escapeHtml(date)+' · '+escapeHtml(time)+'</span></div>';
@@ -410,6 +410,7 @@ function renderOverviewRecommendation(markdown){
   return;
  }
  card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
+ const description=$('#calendar-training-description');if(description&&!description.value)description.value=section.replace(/^#{1,6}\\s*/gm,'').trim();
 }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
