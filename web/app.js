@@ -233,7 +233,7 @@ $('#strength-add-exercise')?.addEventListener('click',()=>addStrengthExercise())
 $('#strength-exercises')?.addEventListener('click',e=>{
  const button=e.target.closest('button');if(!button)return;const exercise=button.closest('[data-exercise]');
  if(button.hasAttribute('data-add-set')&&exercise){const rows=exercise.querySelector('.strength-set-rows'),n=rows.querySelectorAll('[data-set-row]').length+1;rows.insertAdjacentHTML('beforeend','<div class="strength-set-row" data-set-row><strong>'+n+'</strong><input data-weight type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="kg"><input data-reps type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="Wdh."><button type="button" class="text-button" data-remove-set aria-label="Satz entfernen">×</button></div>');}
- if(button.hasAttribute('data-remove-set')&&exercise){button.closest('[data-set-row]')?.remove();renumberStrengthSets(exercise);}
+ if(button.hasAttribute('data-remove-set')&&exercise){const rows=exercise.querySelectorAll('[data-set-row]');if(rows.length===1){rows[0].querySelector('[data-weight]').value='';rows[0].querySelector('[data-reps]').value='';}else button.closest('[data-set-row]')?.remove();renumberStrengthSets(exercise);}
  if(button.hasAttribute('data-remove-exercise')&&exercise){if($('#strength-exercises').children.length>1)exercise.remove();else{exercise.querySelector('[data-exercise-name]').value='';exercise.querySelector('.strength-set-rows').innerHTML='';}}
 });
 $('#strength-workout-form')?.addEventListener('submit',async e=>{
@@ -253,7 +253,7 @@ $('#strength-workout-form')?.addEventListener('submit',async e=>{
  }
  if(!date||!time){status.textContent='Bitte Datum und Beginn angeben.';return;}
  button.disabled=true;button.textContent='Speichere …';status.textContent='Krafttraining wird gespeichert …';
- let activityId=$('#strength-activity-match').value,newActivity=false,workoutId=null;
+ let activityId=$('#strength-activity-match').value,newActivity=false,workoutId=null,createdWorkout=false,backupSets=[];
  try{
   if(activityId){
    const {data,error}=await supabase.from('activities').select('id,user_id').eq('id',activityId).single();if(error||data?.user_id!==session.user.id)throw new Error('Die ausgewählte Garmin-Einheit konnte nicht sicher zugeordnet werden.');
@@ -263,14 +263,14 @@ $('#strength-workout-form')?.addEventListener('submit',async e=>{
   }
   const {data:existing,error:existingError}=await supabase.from('strength_workouts').select('id').eq('activity_id',activityId).maybeSingle();
   if(existingError)throw existingError;
-  if(existing){workoutId=existing.id;const {error}=await supabase.from('strength_workouts').update({notes}).eq('id',workoutId);if(error)throw error;const {error:deleteError}=await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(deleteError)throw deleteError;}
-  else{const {data,error}=await supabase.from('strength_workouts').insert({user_id:session.user.id,activity_id:activityId,notes}).select('id').single();if(error)throw error;workoutId=data.id;}
+  if(existing){workoutId=existing.id;const {data:oldSets,error:backupError}=await supabase.from('strength_sets').select('exercise_name,exercise_order,set_number,weight_kg,repetitions').eq('workout_id',workoutId);if(backupError)throw backupError;backupSets=oldSets||[];const {error}=await supabase.from('strength_workouts').update({notes}).eq('id',workoutId);if(error)throw error;const {error:deleteError}=await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(deleteError)throw deleteError;}
+  else{const {data,error}=await supabase.from('strength_workouts').insert({user_id:session.user.id,activity_id:activityId,notes}).select('id').single();if(error)throw error;workoutId=data.id;createdWorkout=true;}
   const rows=sets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId}));
   const {error:setsError}=await supabase.from('strength_sets').insert(rows);if(setsError)throw setsError;
   status.textContent='Krafttraining gespeichert. '+sets.length+' Sätze wurden übernommen.';
   $('#strength-notes').value='';$('#strength-duration').value='';$('#strength-exercises').innerHTML='';strengthExerciseIndex=0;addStrengthExercise();await Promise.all([loadStrengthWorkouts(),loadActivities(),loadDashboard()]);
  }catch(error){
-  if(workoutId){await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(newActivity)await supabase.from('strength_workouts').delete().eq('id',workoutId);}
+  if(workoutId){await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(createdWorkout)await supabase.from('strength_workouts').delete().eq('id',workoutId);else if(backupSets.length)await supabase.from('strength_sets').insert(backupSets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId})));}
   if(newActivity&&activityId)await supabase.from('activities').delete().eq('id',activityId);
   status.textContent='Speichern fehlgeschlagen: '+(error.message||'Unbekannter Fehler');
  }finally{button.disabled=false;button.textContent='Krafttraining speichern';}
