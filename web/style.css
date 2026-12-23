@@ -154,3 +154,29 @@
 .calendar-schedule-item p{color:#edf4f8;}
 .calendar-schedule-item small,.calendar-schedule-status{color:#c3d0db;}
 .calendar-schedule-item .secondary{background:#26394a;color:#edf4f8;}
+
+/* Structured strength training entry */
+.strength-entry-panel,.strength-history-panel{margin:20px 0;padding:16px;background:#101b28;border:1px solid var(--line);border-radius:15px}
+.strength-entry-heading,.strength-history-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.strength-entry-heading .eyebrow{margin:0 0 4px}.strength-entry-heading h3,.strength-history-panel h3{margin:0;font-size:17px}
+.strength-workout-form{display:grid;gap:10px;margin-top:12px}
+.strength-workout-form label{margin:3px 0;color:var(--muted);font-size:12px}
+.strength-workout-form input,.strength-workout-form select,.strength-workout-form textarea{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#0b1420;color:var(--text);font:inherit;font-size:14px;min-width:0}
+.strength-session-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.strength-exercises{display:grid;gap:10px}
+.strength-exercise{padding:12px;background:#0b1420;border:1px solid var(--line);border-radius:12px;min-width:0}
+.strength-exercise-head{display:flex;align-items:end;gap:8px}.strength-exercise-head label{flex:1}
+.text-button{padding:7px 9px;background:#26394a;color:var(--text);font-size:11px}
+.strength-set-head,.strength-set-row{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 30px;gap:6px;align-items:center}
+.strength-set-head{font-size:10px;color:var(--muted);margin:7px 0 4px}
+.strength-set-row{margin:6px 0}
+.strength-set-row strong{text-align:center;font-size:12px}
+.strength-set-row input{margin:0;padding:9px 5px;text-align:center;font-size:13px}
+.strength-set-row button{padding:7px 0}
+.add-set-button{background:#1b3040;color:#d9e8ef;padding:8px 11px;font-size:12px;margin-top:5px}
+.strength-history-panel{margin-top:14px}
+.strength-history-card{margin-top:9px;padding:12px;background:#0b1420;border:1px solid var(--line);border-radius:11px}
+.strength-history-top{flex-wrap:wrap;font-size:12px}.strength-history-top span{color:var(--muted);font-size:11px}
+.strength-history-card ul{margin:8px 0;padding-left:18px;font-size:12px}
+.strength-history-card li{margin:4px 0}.strength-history-card p{font-size:12px;color:var(--muted);margin:8px 0 0}
+@media(max-width:480px){.strength-entry-panel,.strength-history-panel{padding:12px}.strength-session-grid{grid-template-columns:1fr 1fr}.strength-session-grid label:last-child{grid-column:1/-1}.strength-set-head,.strength-set-row{grid-template-columns:25px minmax(0,1fr) minmax(0,1fr) 26px}.strength-set-head{font-size:9px}.strength-set-row input{font-size:12px;padding:8px 3px}}
