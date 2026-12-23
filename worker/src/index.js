@@ -331,7 +331,7 @@ async function googleCalendarShifts(user,token,env,url){
   if(cal.error)return json({error:cal.error},409);
   const q=new URLSearchParams({timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),singleEvents:"true",orderBy:"startTime",maxResults:"250"});
   const data=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.shifts.id)+"/events?"+q.toString());
-  const events=(data.items||[]).filter(e=>e.status!=="cancelled").map(e=>({id:e.id,title:e.summary||"Dienst",start:e.start?.dateTime||e.start?.date||null,end:e.end?.dateTime||e.end?.date||null,allDay:!!e.start?.date}));
+  const events=(data.items||[]).filter(e=>e.status!=="cancelled").map(e=>{const allDay=!!e.start?.date;let endInclusive=e.end?.date||null;if(allDay&&endInclusive){const d=new Date(endInclusive+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-1);endInclusive=d.toISOString().slice(0,10);}return {id:e.id,title:e.summary||"Dienst",start:e.start?.dateTime||e.start?.date||null,end:e.end?.dateTime||e.end?.date||null,end_inclusive:allDay?endInclusive:null,all_day:allDay};});
   return json({calendar:"Dienste / Urlaub",events,nextPageToken:data.nextPageToken||null});
  }catch(e){return json({error:e.message||"google_shifts_read_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
 }
