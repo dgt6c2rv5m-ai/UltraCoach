@@ -316,7 +316,7 @@ function markdownToHtml(markdown){
    if(head[0]?.toLowerCase().includes('baustein')&&head[1]?.toLowerCase().includes('umsetzung')){
     out.push('<div class="recommendation-grid">'+rows.map(r=>'<article class="recommendation-card"><h4>'+inlineMarkdown(r[0]||'Empfehlung')+'</h4><div>'+inlineMarkdown(r[1]||'')+'</div></article>').join('')+'</div>');
    }else{
-    out.push('<div class="report-table-wrap"><table class="report-table"><thead><tr>'+head.map(c=>'<th>'+inlineMarkdown(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+head.map((_,n)=>'<td>'+inlineMarkdown(r[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');
+    out.push('<div class="recommendation-grid">'+rows.map(r=>'<article class="recommendation-card"><h4>'+inlineMarkdown(r[0]||'Empfehlung')+'</h4><div>'+head.slice(1).map((label,n)=>'<p class="recommendation-detail"><strong>'+inlineMarkdown(label)+':</strong> '+inlineMarkdown(r[n+1]||'–')+'</p>').join('')+'</div></article>').join('')+'</div>');
    }
    continue;
   }
