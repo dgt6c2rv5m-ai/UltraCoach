@@ -234,7 +234,7 @@ $('#strength-exercises')?.addEventListener('click',e=>{
  const button=e.target.closest('button');if(!button)return;const exercise=button.closest('[data-exercise]');
  if(button.hasAttribute('data-add-set')&&exercise){const rows=exercise.querySelector('.strength-set-rows'),n=rows.querySelectorAll('[data-set-row]').length+1;rows.insertAdjacentHTML('beforeend','<div class="strength-set-row" data-set-row><strong>'+n+'</strong><input data-weight type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="kg"><input data-reps type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="Wdh."><button type="button" class="text-button" data-remove-set aria-label="Satz entfernen">×</button></div>');}
  if(button.hasAttribute('data-remove-set')&&exercise){button.closest('[data-set-row]')?.remove();renumberStrengthSets(exercise);}
- if(button.hasAttribute('data-remove-exercise')&&exercise){if($('#strength-exercises').children.length>1)exercise.remove();else{$(exercise).querySelector('[data-exercise-name]').value='';exercise.querySelector('.strength-set-rows').innerHTML='';}}
+ if(button.hasAttribute('data-remove-exercise')&&exercise){if($('#strength-exercises').children.length>1)exercise.remove();else{exercise.querySelector('[data-exercise-name]').value='';exercise.querySelector('.strength-set-rows').innerHTML='';}}
 });
 $('#strength-workout-form')?.addEventListener('submit',async e=>{
  e.preventDefault();const button=$('#strength-save'),status=$('#strength-status');
@@ -275,7 +275,7 @@ $('#strength-workout-form')?.addEventListener('submit',async e=>{
   status.textContent='Speichern fehlgeschlagen: '+(error.message||'Unbekannter Fehler');
  }finally{button.disabled=false;button.textContent='Krafttraining speichern';}
 });
-initStrengthForm();
+initStrengthForm();loadStrengthActivityMatches();
 
 
 async function syncRecentGarmin({silent=false}={}){
