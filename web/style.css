@@ -191,3 +191,10 @@
 .gear-warning p{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0}
 .gear-warning ul{margin:8px 0 0;padding-left:18px;font-size:12px}
 .gear-warning li{margin:4px 0}
+
+/* Explicit approval for revised training schedules */
+.calendar-schedule-approval{margin:0 0 12px;padding:12px;border:1px solid #47745f;border-radius:12px;background:#10251f}
+.calendar-schedule-approval p{margin:0 0 9px;color:#d5e8dc;font-size:12px;line-height:1.45}
+.calendar-schedule-approval button{width:100%;margin:0;background:#285c45;color:#fff}
+.notice-warning{padding:10px 12px;border:1px solid #a47738;border-radius:10px;background:rgba(164,119,56,.14);color:var(--text)}
+#run-coach-analysis.plan-update-needed{background:#285c45}
