@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -532,6 +532,15 @@ function coachChart(title,field,rows,unit){
   const v=Number(x[field])||0,pct=v>0?Math.max(3,Math.round(v/max*100)):0,label=formatChartDate(x.week_start||'');
   return '<div class="chart-column"><span class="chart-value">'+v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</span><div class="chart-track"><div class="chart-bar" style="height:'+pct+'%"></div></div><span class="chart-label">'+label+'</span></div>';
  }).join('')+'</div><p class="chart-unit">'+unit+' · jeweils Montag bis Sonntag · Balkenhöhe relativ zum Höchstwert</p></section>';
+}
+async function loadCoachPlanStatus(){
+ const status=$('#plan-change-status');if(!status||!session?.access_token||!cfg.apiBaseUrl)return;
+ status.textContent='Trainingsplan und aktuelle Daten werden abgeglichen …';
+ try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/coach/plan-status',{headers:{Authorization:'Bearer '+session.access_token}});const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));
+ if(!data.found){status.textContent='Noch kein gespeicherter Trainingsplan zum Vergleichen vorhanden.';return;}
+ if(data.changed){status.textContent='Änderung erkannt: '+(data.reasons||[]).join(' ');status.classList.add('notice-warning');$('#run-coach-analysis')?.classList.add('plan-update-needed');}
+ else{status.textContent='Dein Trainingsplan ist aktuell. Keine relevanten Änderungen erkannt.';status.classList.remove('notice-warning');$('#run-coach-analysis')?.classList.remove('plan-update-needed');}
+ }catch(e){status.textContent='Planänderungen konnten nicht geprüft werden: '+(e.message||'Fehler');}
 }
 async function loadLatestCoachAnalysis(){
  const status=$('#coach-status'),output=$('#coach-output');
