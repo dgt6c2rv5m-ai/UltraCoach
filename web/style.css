@@ -128,3 +128,14 @@
 .calendar-form-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .calendar-training-form button{margin-top:5px}
 @media(max-width:480px){.calendar-planner{padding:13px}.calendar-form-grid{grid-template-columns:1fr 1fr}.calendar-form-grid>div:last-child{grid-column:1/-1}.calendar-shift-item{flex-direction:column;gap:3px}.calendar-shift-item span{text-align:left}}
+
+/* Structured training suggestions */
+.calendar-schedule-block{margin:1.25rem 0;padding-top:1rem;border-top:1px solid var(--border,#ddd)}
+.calendar-schedule-items{display:grid;gap:.8rem}
+.calendar-schedule-item{padding:1rem;border:1px solid var(--border,#ddd);border-radius:14px;background:var(--surface,#fff)}
+.calendar-schedule-meta{display:flex;justify-content:space-between;gap:1rem;color:var(--muted,#666);font-size:.9rem}
+.calendar-schedule-item h5{margin:.45rem 0;font-size:1rem}
+.calendar-schedule-item p{margin:.4rem 0;white-space:pre-wrap;line-height:1.5}
+.calendar-schedule-item small{display:block;color:var(--muted,#666);margin:.5rem 0}
+.calendar-schedule-item button{margin-top:.65rem}
+.calendar-schedule-status{font-size:.85rem;color:var(--muted,#666)}
