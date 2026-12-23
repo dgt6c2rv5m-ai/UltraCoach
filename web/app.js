@@ -18,16 +18,29 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
  }catch(e){el.textContent='Verbindung fehlgeschlagen: '+(e.message||'Netzwerkfehler');}});
 
 async function loadGoogleCalendarStatus(){
- const status=$('#google-calendar-status'),button=$('#google-calendar-connect');
+ const status=$('#google-calendar-status'),button=$('#google-calendar-connect'),message=$('#google-calendar-message');
  if(!status||!session?.access_token||!cfg.apiBaseUrl)return;
  try{
   const r=await fetch(cfg.apiBaseUrl+'/api/v1/google/status',{headers:{Authorization:'Bearer '+session.access_token}});
   const data=await r.json();
   if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));
-  status.textContent=data.connected?'Verbunden · '+new Date(data.connected_at).toLocaleDateString('de-DE'):'Noch nicht verbunden';
-  status.classList.toggle('green',!!data.connected);
-  if(button)button.textContent=data.connected?'Google-Kalender erneut verbinden':'Google-Kalender verbinden';
- }catch(e){status.textContent='Status nicht abrufbar';}
+  if(!data.connected){status.textContent='Noch nicht verbunden';status.classList.remove('green');if(button)button.textContent='Google-Kalender verbinden';return;}
+  const calendarsResponse=await fetch(cfg.apiBaseUrl+'/api/v1/google/calendars',{headers:{Authorization:'Bearer '+session.access_token}});
+  const calendars=await calendarsResponse.json();
+  if(!calendarsResponse.ok){
+   const needsPermission=String(calendars.error||'').includes('403')||String(calendars.error||'').includes('scope');
+   status.textContent='Verbunden · Kalenderfreigabe erweitern';
+   status.classList.remove('green');
+   if(message)message.textContent='Bitte Google-Kalender erneut verbinden und die zusätzliche Berechtigung zum Anzeigen deiner Kalender bestätigen.';
+   if(button)button.textContent='Kalenderfreigabe erweitern';
+   return;
+  }
+  const shifts=calendars.targets?.shifts,training=calendars.targets?.training;
+  status.textContent=calendars.ready?'Verbunden · Dienste werden gelesen, Training wird beschrieben':'Verbunden · Kalenderzuordnung prüfen';
+  status.classList.toggle('green',!!calendars.ready);
+  if(message)message.textContent=(shifts?'Lesen: '+shifts.summary:'Kalender „Dienste / Urlaub“ nicht eindeutig gefunden')+' · '+(training?'Schreiben: '+training.summary:'Kalender „Training“ nicht eindeutig gefunden');
+  if(button)button.textContent='Google-Kalender erneut verbinden';
+ }catch(e){status.textContent='Status nicht abrufbar';if(message)message.textContent=e.message||'Unbekannter Fehler';}
 }
 $('#google-calendar-connect')?.addEventListener('click',async()=>{
  const button=$('#google-calendar-connect'),status=$('#google-calendar-message');
