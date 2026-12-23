@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -90,6 +90,22 @@ render();
 
 
 let dashboardMode='week';
+async function loadGearWarnings(){
+ const box=$('#gear-warning'),list=$('#gear-warning-list');if(!box||!list||!supabase||!session)return;
+ try{
+  const {data,error}=await supabase.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
+  if(error)throw error;
+  const missing=(data||[]).filter(row=>/run/i.test(String(row.activity_type||''))&&row.raw_data?.ultracoach_gear_check?.status==='missing');
+  if(!missing.length){box.hidden=true;list.innerHTML='';return;}
+  list.innerHTML=missing.map(row=>{
+   const date=new Date(row.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+   const name=row.raw_data?.activityName||'Laufeinheit';
+   return '<li><strong>'+escapeHtml(name)+'</strong> · '+escapeHtml(date)+'</li>';
+  }).join('');
+  box.hidden=false;
+ }catch(e){console.warn('Garmin gear warnings could not be loaded',e);}
+}
+
 async function loadDashboard(mode=dashboardMode){
  dashboardMode=mode;
  if(!supabase||!session)return;
@@ -378,7 +394,7 @@ async function syncRecentGarmin({silent=false,skipStrava=false}={}){
    if(!done)throw new Error('Synchronisierung benötigt weitere Abschnitte. Bitte erneut versuchen.');
    if(status)status.textContent='Synchronisiert';
    if(message)message.textContent=total?total+' Garmin-Aktivitäten im Überlappungszeitraum geprüft/aktualisiert.':'Keine neuen Garmin-Aktivitäten gefunden.';
-   await Promise.all([loadActivities(),loadDashboard()]);
+   await Promise.all([loadActivities(),loadDashboard(),loadGearWarnings()]);
    const strava=skipStrava?null:await syncStravaActivities({silent:true});
    return {ok:true,total,strava};
   }catch(e){if(status)status.textContent='Synchronisierung fehlgeschlagen';if(message)message.textContent=e.message||'Unbekannter Fehler';if(!silent)throw e;return {ok:false,error:e.message||'Unbekannter Fehler'};}
