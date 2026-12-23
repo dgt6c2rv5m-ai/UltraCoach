@@ -18,8 +18,33 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
  }catch(e){el.textContent='Verbindung fehlgeschlagen: '+(e.message||'Netzwerkfehler');}});
 
 
-async function loadStravaStatus(){const status=$('#strava-status'),button=$('#strava-connect'),message=$('#strava-message');if(!status||!session?.access_token||!cfg.apiBaseUrl)return;try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/status',{headers:{Authorization:'Bearer '+session.access_token}});const data=await r.json();if(!r.ok)throw new Error(data.error||('HTTP '+r.status));status.textContent=data.connected?'Verbunden':'Noch nicht verbunden';status.classList.toggle('green',!!data.connected);if(button)button.textContent=data.connected?'Strava-Verbindung erneuern':'Strava verbinden';if(message)message.textContent=data.connected?'Strava ist mit UltraCoach verbunden. Künftige erkannte Arbeitswege und Krafttrainingsdetails können synchronisiert werden.':'Zugriff für Aktivitätsnamen, Pendelkennzeichen und Krafttrainingsbeschreibungen.';}catch(e){status.textContent='Status nicht abrufbar';if(message)message.textContent=e.message||'Unbekannter Fehler';}}
+async function loadStravaStatus(){const status=$('#strava-status'),button=$('#strava-connect'),message=$('#strava-message');if(!status||!session?.access_token||!cfg.apiBaseUrl)return;try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/status',{headers:{Authorization:'Bearer '+session.access_token}});const data=await r.json();if(!r.ok)throw new Error(data.error||('HTTP '+r.status));status.textContent=data.connected?'Verbunden':'Noch nicht verbunden';status.classList.toggle('green',!!data.connected);if(button)button.textContent=data.connected?'Strava-Verbindung erneuern':'Strava verbinden';const syncButton=$('#strava-sync');if(syncButton)syncButton.hidden=!data.connected;if(message)message.textContent=data.connected?'Strava ist mit UltraCoach verbunden. Künftige erkannte Arbeitswege und Krafttrainingsdetails können synchronisiert werden.':'Zugriff für Aktivitätsnamen, Pendelkennzeichen und Krafttrainingsbeschreibungen.';}catch(e){status.textContent='Status nicht abrufbar';if(message)message.textContent=e.message||'Unbekannter Fehler';}}
 $('#strava-connect')?.addEventListener('click',async()=>{const button=$('#strava-connect'),message=$('#strava-message');if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}button.disabled=true;message.textContent='Strava-Verbindung wird vorbereitet …';try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/connect',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));location.assign(data.authorization_url);}catch(e){message.textContent='Verbindung konnte nicht gestartet werden: '+(e.message||'Unbekannter Fehler');button.disabled=false;}});
+
+
+async function syncStravaActivities({silent=true}={}){
+ const button=$('#strava-sync'),message=$('#strava-message');
+ if(!session?.access_token||!cfg.apiBaseUrl)return {ok:false,error:'Anmeldung oder API-Verbindung fehlt.'};
+ if(!silent&&button){button.disabled=true;button.textContent='Synchronisiere …';}
+ if(!silent&&message)message.textContent='Garmin-Aktivitäten werden mit Strava abgeglichen …';
+ try{
+  const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/sync',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
+  const data=await r.json();if(!r.ok)throw new Error(data.detail||data.error||('HTTP '+r.status));
+  if(message&&(data.updated||!silent))message.textContent=data.message+(data.calendar_warning?' · Pendelerkennung eingeschränkt: '+data.calendar_warning:'');
+  return {ok:true,...data};
+ }catch(e){if(message&&!silent)message.textContent='Strava-Synchronisierung fehlgeschlagen: '+(e.message||'Unbekannter Fehler');return {ok:false,error:e.message||'Unbekannter Fehler'};}
+ finally{if(button){button.disabled=false;button.textContent='Strava jetzt synchronisieren';}}
+}
+$('#strava-sync')?.addEventListener('click',async()=>{
+ const message=$('#strava-message'),button=$('#strava-sync');
+ button.disabled=true;button.textContent='Garmin wird aktualisiert …';
+ try{
+  const g=await syncRecentGarmin({silent:true,skipStrava:true});
+  if(!g?.ok)throw new Error(g?.error||'Garmin-Synchronisierung fehlgeschlagen.');
+  await syncStravaActivities({silent:false});
+ }catch(e){message.textContent='Synchronisierung fehlgeschlagen: '+(e.message||'Unbekannter Fehler');}
+ finally{button.disabled=false;button.textContent='Strava jetzt synchronisieren';}
+});
 
 async function loadGoogleCalendarStatus(){
  const status=$('#google-calendar-status'),button=$('#google-calendar-connect'),message=$('#google-calendar-message');
@@ -317,6 +342,7 @@ function bindStrengthEntry(){
    status.textContent='Gespeichert: '+exerciseRows.length+' Übungen, '+sets.length+' Sätze.';
    $('#strength-notes').value='';$('#strength-duration').value='';host.innerHTML='';strengthExerciseIndex=0;addStrengthExercise();
    await Promise.all([loadStrengthWorkouts(),loadActivities(),loadDashboard()]);
+    await syncStravaActivities({silent:true});
   }catch(error){
    if(workoutId){
     await supabase.from('strength_sets').delete().eq('workout_id',workoutId);
@@ -330,7 +356,7 @@ function bindStrengthEntry(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindStrengthEntry,{once:true});else bindStrengthEntry();
 
-async function syncRecentGarmin({silent=false}={}){
+async function syncRecentGarmin({silent=false,skipStrava=false}={}){
  if(syncPromise)return syncPromise;
  if(!session?.access_token||!cfg.apiBaseUrl)return;
  const status=$('#garmin-status'),message=$('#garmin-message'),button=$('#garmin-sync');
