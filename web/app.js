@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();loadGoogleCalendarStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -177,6 +177,106 @@ async function loadActivities(){
  renderActivities();
 }
 $('#activity-filter')?.addEventListener('change',renderActivities);
+function localDateTimeParts(){
+ const now=new Date(),pad=n=>String(n).padStart(2,'0');
+ return {date:now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate()),time:pad(now.getHours())+':'+pad(now.getMinutes())};
+}
+let strengthExerciseIndex=0;
+function strengthExerciseMarkup(name=''){
+ const index=++strengthExerciseIndex;
+ return '<article class="strength-exercise" data-exercise><div class="strength-exercise-head"><label>Übung<input data-exercise-name maxlength="100" required placeholder="z. B. Brustpresse" value="'+escapeHtml(name)+'"></label><button type="button" class="text-button" data-remove-exercise>Entfernen</button></div><div class="strength-set-head"><span>Satz</span><span>Gewicht (kg)</span><span>Wiederholungen</span><span></span></div><div class="strength-set-rows"><div class="strength-set-row" data-set-row><strong>1</strong><input data-weight type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="kg"><input data-reps type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="Wdh."><button type="button" class="text-button" data-remove-set aria-label="Satz entfernen">×</button></div></div><button type="button" class="add-set-button" data-add-set>+ Satz</button></article>';
+}
+function addStrengthExercise(name=''){const host=$('#strength-exercises');if(host)host.insertAdjacentHTML('beforeend',strengthExerciseMarkup(name));}
+function renumberStrengthSets(exercise){exercise.querySelectorAll('[data-set-row]').forEach((row,i)=>row.querySelector('strong').textContent=String(i+1));}
+function initStrengthForm(){
+ const date=$('#strength-date'),time=$('#strength-time'),parts=localDateTimeParts();
+ if(date&&!date.value)date.value=parts.date;if(time&&!time.value)time.value=parts.time;
+ if($('#strength-exercises')&&!$('#strength-exercises').children.length)addStrengthExercise();
+}
+async function loadStrengthActivityMatches(){
+ const date=$('#strength-date')?.value,select=$('#strength-activity-match');
+ if(!date||!select||!supabase||!session)return;
+ const start=new Date(date+'T00:00:00').toISOString(),endDate=new Date(date+'T00:00:00');endDate.setDate(endDate.getDate()+1);
+ const {data,error}=await supabase.from('activities').select('id,activity_type,started_at,duration_seconds,avg_hr,source').gte('started_at',start).lt('started_at',endDate.toISOString()).order('started_at');
+ if(error){select.innerHTML='<option value="">Neue UltraCoach-Einheit anlegen</option>';return;}
+ const matches=(data||[]).filter(a=>/strength|weight_training|weightlifting|fitness_equipment|gym/i.test(String(a.activity_type||'')));
+ select.innerHTML='<option value="">Neue UltraCoach-Einheit anlegen</option>'+matches.map(a=>{
+  const d=new Date(a.started_at),time=d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),duration=a.duration_seconds?Math.round(a.duration_seconds/60)+' min':'Dauer offen',hr=a.avg_hr?' · Ø '+a.avg_hr+' bpm':'';
+  return '<option value="'+a.id+'">'+time+' · '+escapeHtml(activityName(a.activity_type))+' · '+duration+hr+' ('+escapeHtml(a.source||'Garmin')+')</option>';
+ }).join('');
+ if(matches.length===1)select.value=matches[0].id;
+}
+async function loadStrengthWorkouts(){
+ const box=$('#strength-workout-list');if(!box||!supabase||!session)return;
+ const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id,notes,created_at').order('created_at',{ascending:false}).limit(30);
+ if(error){box.textContent='Krafttrainings konnten nicht geladen werden: '+error.message;return;}
+ if(!workouts?.length){box.innerHTML='<div class="activity-empty">Noch keine Krafttrainings erfasst.</div>';return;}
+ const ids=workouts.map(w=>w.id),activityIds=workouts.map(w=>w.activity_id);
+ const [{data:sets,error:setError},{data:activities,error:activityError}]=await Promise.all([
+  supabase.from('strength_sets').select('workout_id,exercise_name,exercise_order,set_number,weight_kg,repetitions').in('workout_id',ids).order('exercise_order').order('set_number'),
+  supabase.from('activities').select('id,started_at,duration_seconds,avg_hr,source').in('id',activityIds)
+ ]);
+ if(setError||activityError){box.textContent='Krafttrainingsdetails konnten nicht geladen werden: '+(setError||activityError).message;return;}
+ const activityMap=new Map((activities||[]).map(a=>[a.id,a])),setsByWorkout=new Map();
+ for(const set of sets||[]){if(!setsByWorkout.has(set.workout_id))setsByWorkout.set(set.workout_id,[]);setsByWorkout.get(set.workout_id).push(set);}
+ box.innerHTML=workouts.map(w=>{
+  const a=activityMap.get(w.activity_id),d=a?new Date(a.started_at):new Date(w.created_at),day=d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),time=d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  const sets=setsByWorkout.get(w.id)||[],groups=new Map();
+  for(const s of sets){if(!groups.has(s.exercise_order))groups.set(s.exercise_order,{name:s.exercise_name,sets:[]});groups.get(s.exercise_order).sets.push(s);}
+  const detail=[...groups.values()].map(g=>'<li><strong>'+escapeHtml(g.name)+'</strong>: '+g.sets.map(s=>(s.weight_kg==null?'Körpergewicht':String(s.weight_kg).replace('.',',')+' kg')+' × '+s.repetitions).join(' · ')+'</li>').join('');
+  const metrics=[a?.duration_seconds?Math.round(a.duration_seconds/60)+' min':'',a?.avg_hr?'Ø '+a.avg_hr+' bpm':'',a?.source==='garmin'?'Garmin-Daten verknüpft':'UltraCoach-Eintrag'].filter(Boolean).join(' · ');
+  return '<article class="strength-history-card"><div class="strength-history-top"><strong>'+day+' · '+time+'</strong><span>'+escapeHtml(metrics)+'</span></div><ul>'+detail+'</ul>'+(w.notes?'<p>'+escapeHtml(w.notes)+'</p>':'')+'</article>';
+ }).join('');
+}
+$('#strength-date')?.addEventListener('change',loadStrengthActivityMatches);
+$('#strength-add-exercise')?.addEventListener('click',()=>addStrengthExercise());
+$('#strength-exercises')?.addEventListener('click',e=>{
+ const button=e.target.closest('button');if(!button)return;const exercise=button.closest('[data-exercise]');
+ if(button.hasAttribute('data-add-set')&&exercise){const rows=exercise.querySelector('.strength-set-rows'),n=rows.querySelectorAll('[data-set-row]').length+1;rows.insertAdjacentHTML('beforeend','<div class="strength-set-row" data-set-row><strong>'+n+'</strong><input data-weight type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="kg"><input data-reps type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="Wdh."><button type="button" class="text-button" data-remove-set aria-label="Satz entfernen">×</button></div>');}
+ if(button.hasAttribute('data-remove-set')&&exercise){button.closest('[data-set-row]')?.remove();renumberStrengthSets(exercise);}
+ if(button.hasAttribute('data-remove-exercise')&&exercise){if($('#strength-exercises').children.length>1)exercise.remove();else{$(exercise).querySelector('[data-exercise-name]').value='';exercise.querySelector('.strength-set-rows').innerHTML='';}}
+});
+$('#strength-workout-form')?.addEventListener('submit',async e=>{
+ e.preventDefault();const button=$('#strength-save'),status=$('#strength-status');
+ if(!session?.user?.id){status.textContent='Bitte melde dich erneut an.';return;}
+ const date=$('#strength-date').value,time=$('#strength-time').value,durationRaw=$('#strength-duration').value,notes=$('#strength-notes').value.trim();
+ const exerciseRows=[...$('#strength-exercises').querySelectorAll('[data-exercise]')],sets=[];
+ for(let i=0;i<exerciseRows.length;i++){
+  const exercise=exerciseRows[i],name=exercise.querySelector('[data-exercise-name]').value.trim();
+  if(!name){status.textContent='Bitte gib jeder Übung einen Namen.';return;}
+  const rows=[...exercise.querySelectorAll('[data-set-row]')];if(!rows.length){status.textContent='Jede Übung braucht mindestens einen Satz.';return;}
+  for(let j=0;j<rows.length;j++){
+   const weight=rows[j].querySelector('[data-weight]').value,reps=Number(rows[j].querySelector('[data-reps]').value);
+   if(!Number.isInteger(reps)||reps<1){status.textContent='Bitte trage für jeden Satz gültige Wiederholungen ein.';return;}
+   sets.push({exercise_name:name,exercise_order:i+1,set_number:j+1,weight_kg:weight===''?null:Number(weight),repetitions:reps});
+  }
+ }
+ if(!date||!time){status.textContent='Bitte Datum und Beginn angeben.';return;}
+ button.disabled=true;button.textContent='Speichere …';status.textContent='Krafttraining wird gespeichert …';
+ let activityId=$('#strength-activity-match').value,newActivity=false,workoutId=null;
+ try{
+  if(activityId){
+   const {data,error}=await supabase.from('activities').select('id,user_id').eq('id',activityId).single();if(error||data?.user_id!==session.user.id)throw new Error('Die ausgewählte Garmin-Einheit konnte nicht sicher zugeordnet werden.');
+  }else{
+   const startedAt=new Date(date+'T'+time).toISOString(),row={user_id:session.user.id,source:'ultracoach',source_activity_id:'strength-'+crypto.randomUUID(),activity_type:'strength_training',started_at:startedAt,duration_seconds:durationRaw?Number(durationRaw)*60:null,distance_m:null,raw_data:{manual_strength_entry:true}};
+   const {data,error}=await supabase.from('activities').insert(row).select('id').single();if(error)throw error;activityId=data.id;newActivity=true;
+  }
+  const {data:existing,error:existingError}=await supabase.from('strength_workouts').select('id').eq('activity_id',activityId).maybeSingle();
+  if(existingError)throw existingError;
+  if(existing){workoutId=existing.id;const {error}=await supabase.from('strength_workouts').update({notes}).eq('id',workoutId);if(error)throw error;const {error:deleteError}=await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(deleteError)throw deleteError;}
+  else{const {data,error}=await supabase.from('strength_workouts').insert({user_id:session.user.id,activity_id:activityId,notes}).select('id').single();if(error)throw error;workoutId=data.id;}
+  const rows=sets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId}));
+  const {error:setsError}=await supabase.from('strength_sets').insert(rows);if(setsError)throw setsError;
+  status.textContent='Krafttraining gespeichert. '+sets.length+' Sätze wurden übernommen.';
+  $('#strength-notes').value='';$('#strength-duration').value='';$('#strength-exercises').innerHTML='';strengthExerciseIndex=0;addStrengthExercise();await Promise.all([loadStrengthWorkouts(),loadActivities(),loadDashboard()]);
+ }catch(error){
+  if(workoutId){await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(newActivity)await supabase.from('strength_workouts').delete().eq('id',workoutId);}
+  if(newActivity&&activityId)await supabase.from('activities').delete().eq('id',activityId);
+  status.textContent='Speichern fehlgeschlagen: '+(error.message||'Unbekannter Fehler');
+ }finally{button.disabled=false;button.textContent='Krafttraining speichern';}
+});
+initStrengthForm();
+
 
 async function syncRecentGarmin({silent=false}={}){
  if(syncPromise)return syncPromise;
