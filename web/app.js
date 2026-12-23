@@ -563,7 +563,7 @@ function renderCalendarTrainingSchedule(schedule){
  currentTrainingSchedule=Array.isArray(schedule)?schedule:[];
  const box=$('#calendar-training-schedule');if(!box)return;
  if(!currentTrainingSchedule.length){box.innerHTML='<p class="calendar-empty">Noch kein konkreter Trainingsplan vorhanden. Erstelle eine neue Wochenanalyse; UltraCoach plant dann einzelne Einheiten passend zu deinen Diensten und Urlaubstagen.</p>';return;}
- box.innerHTML='<div class="calendar-schedule-items">'+currentTrainingSchedule.map((item,i)=>{
+ box.innerHTML='<div class="calendar-schedule-approval"><p>Der Plan ist ein Vorschlag. Erst nach deiner Bestätigung werden die Termine in den Kalender „Training“ geschrieben.</p><button type="button" id="calendar-approve-all">Alle vorgeschlagenen Termine übernehmen</button><p id="calendar-approve-status" class="calendar-schedule-status" role="status"></p></div><div class="calendar-schedule-items">'+currentTrainingSchedule.map((item,i)=>{
   const d=new Date(item.date+'T12:00:00'),date=d.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'});
   const duration=Number(item.duration_minutes)||0;
   return '<article class="calendar-schedule-item"><div class="calendar-schedule-meta"><strong>'+escapeHtml(date)+' · '+escapeHtml(item.start_time||'')+'</strong><span>'+duration+' min</span></div><h5>'+escapeHtml(item.title||'Training')+'</h5><p>'+escapeHtml(item.description||'')+'</p>'+(item.reason?'<small>'+escapeHtml(item.reason)+'</small>':'')+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+i+'">Diesen Termin in „Training“ übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+i+'" role="status"></p></article>';
@@ -583,6 +583,19 @@ async function saveSuggestedTraining(item,status){
  status.textContent=(result.updated?'Termin aktualisiert: ':'Termin eingetragen: ')+formatCoachDateTime(result.event?.start);
 }
 $('#calendar-training-schedule')?.addEventListener('click',async e=>{
+ const approve=e.target.closest('#calendar-approve-all');
+ if(approve){
+  const status=$('#calendar-approve-status');approve.disabled=true;approve.textContent='Termine werden übernommen …';
+  let saved=0,failed=0;
+  for(let i=0;i<currentTrainingSchedule.length;i++){
+   const item=currentTrainingSchedule[i],cardStatus=$('#calendar-schedule-status-'+i),cardButton=document.querySelector('[data-calendar-schedule="'+i+'"]');
+   try{if(cardButton)cardButton.disabled=true;await saveSuggestedTraining(item,cardStatus);saved++;if(cardButton)cardButton.textContent='Im Kalender eingetragen';}
+   catch(err){failed++;if(cardStatus)cardStatus.textContent='Eintragen fehlgeschlagen: '+(err.message||'Fehler');if(cardButton){cardButton.disabled=false;cardButton.textContent='Erneut versuchen';}}
+  }
+  status.textContent=saved+' von '+currentTrainingSchedule.length+' Terminen übernommen'+(failed?' · '+failed+' fehlgeschlagen':'')+'.';
+  approve.textContent=failed?'Fehlgeschlagene Termine einzeln erneut versuchen':'Alle Termine übernommen';approve.disabled=failed===0;
+  return;
+ }
  const button=e.target.closest('[data-calendar-schedule]');if(!button)return;
  const index=Number(button.dataset.calendarSchedule),item=currentTrainingSchedule[index],status=$('#calendar-schedule-status-'+index);if(!item)return;
  button.disabled=true;button.textContent='Wird gespeichert …';
@@ -677,5 +690,5 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
   renderCalendarTrainingSchedule(result.training_schedule||[]);
   status.textContent='Analyse erstellt · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(result.saved?' · gespeichert':' · nicht gespeichert');
  }catch(e){status.textContent='Analyse nicht möglich: '+(e.message||'Unbekannter Fehler');}
- finally{button.disabled=false;button.textContent='Neue Wochenanalyse erstellen';}
+ finally{button.disabled=false;button.textContent='Trainingsplan neu berechnen';await loadCoachPlanStatus();}
 });
