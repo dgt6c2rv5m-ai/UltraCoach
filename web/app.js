@@ -40,6 +40,7 @@ async function loadGoogleCalendarStatus(){
   status.classList.toggle('green',!!calendars.ready);
   if(message)message.textContent=(shifts?'Lesen: '+shifts.summary:'Kalender „Dienste / Urlaub“ nicht eindeutig gefunden')+' · '+(training?'Schreiben: '+training.summary:'Kalender „Training“ nicht eindeutig gefunden');
   if(button)button.textContent='Google-Kalender erneut verbinden';
+  if(calendars.ready)loadCalendarPlanningPanel();
  }catch(e){status.textContent='Status nicht abrufbar';if(message)message.textContent=e.message||'Unbekannter Fehler';}
 }
 $('#google-calendar-connect')?.addEventListener('click',async()=>{
@@ -350,6 +351,45 @@ async function loadLatestCoachAnalysis(){
   status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
+function localDateValue(date){const d=new Date(date.getTime()-date.getTimezoneOffset()*60000);return d.toISOString().slice(0,10);}
+function loadCalendarPlanningPanel(){
+ const panel=$('#calendar-planner'),list=$('#calendar-shift-list');
+ if(!panel||!session?.access_token||!cfg.apiBaseUrl)return;
+ const from=new Date(),to=new Date(Date.now()+14*86400000);
+ fetch(cfg.apiBaseUrl+'/api/v1/google/shifts?from='+encodeURIComponent(from.toISOString())+'&to='+encodeURIComponent(to.toISOString()),{headers:{Authorization:'Bearer '+session.access_token}})
+ .then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.detail||data.error||('HTTP '+r.status));return data;})
+ .then(data=>{
+  const events=Array.isArray(data.events)?data.events:[];
+  list.innerHTML=events.length?'<p class="muted">Deine eingetragenen Dienste und Urlaubstermine:</p><div class="calendar-shift-items">'+events.map(e=>{
+   const start=e.start?new Date(e.start):null,end=e.end?new Date(e.end):null;
+   const date=start&&!Number.isNaN(start.getTime())?start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'}):escapeHtml(e.start||'');
+   const time=e.allDay?'Ganztägig':start?start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+(end?' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):''):'';
+   return '<div class="calendar-shift-item"><strong>'+escapeHtml(e.title)+'</strong><span>'+escapeHtml(date)+' · '+escapeHtml(time)+'</span></div>';
+  }).join('')+'</div>':'<p class="calendar-empty">In den nächsten 14 Tagen sind im Kalender „Dienste / Urlaub“ keine Termine eingetragen.</p>';
+  const dateInput=$('#calendar-training-date');if(dateInput&&!dateInput.value){const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);dateInput.value=localDateValue(tomorrow);}
+ })
+ .catch(e=>{list.innerHTML='<p class="notice">Kalendertermine konnten nicht geladen werden: '+escapeHtml(e.message||'Fehler')+'</p>';});
+}
+$('#calendar-planner')?.addEventListener('submit',async e=>{
+ if(e.target.id!=='calendar-training-form')return;
+ e.preventDefault();
+ const button=$('#calendar-training-submit'),status=$('#calendar-training-status');
+ if(!session?.access_token){status.textContent='Bitte melde dich erneut an.';return;}
+ const title=$('#calendar-training-title').value.trim(),date=$('#calendar-training-date').value,time=$('#calendar-training-time').value,duration=Number($('#calendar-training-duration').value),description=$('#calendar-training-description').value.trim();
+ if(!title||!date||!time||!Number.isFinite(duration)||duration<1){status.textContent='Bitte Titel, Datum, Beginn und Dauer prüfen.';return;}
+ const start=new Date(date+'T'+time+':00');if(Number.isNaN(start.getTime())){status.textContent='Datum oder Uhrzeit ist ungültig.';return;}
+ const end=new Date(start.getTime()+duration*60000),startIso=start.toISOString(),endIso=end.toISOString();
+ const keySource=[title.toLocaleLowerCase('de-DE'),startIso,endIso].join('|');
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(keySource));
+ const key='uc-'+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('');
+ button.disabled=true;button.textContent='Wird gespeichert …';status.textContent='Trainingseinheit wird im Kalender „Training“ gespeichert.';
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/google/training-events',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({title,start:startIso,end:endIso,description,idempotencyKey:key})});
+  const result=await response.json();if(!response.ok)throw new Error(result.detail||result.error||('HTTP '+response.status));
+  status.textContent=(result.updated?'Trainingstermin aktualisiert: ':'Trainingstermin eingetragen: ')+formatCoachDateTime(result.event?.start)+' · Kalender „Training“.';
+ }catch(err){status.textContent='Eintragen fehlgeschlagen: '+(err.message||'Unbekannter Fehler');}
+ finally{button.disabled=false;button.textContent='Im Kalender „Training“ speichern';}
+});
 function extractRecommendationSection(markdown){
  const lines=String(markdown||'').replace(/\r/g,'').split('\n');
  let start=-1,end=lines.length;
@@ -369,7 +409,7 @@ function renderOverviewRecommendation(markdown){
   card.innerHTML='<p class="muted">In der letzten Analyse wurde kein eigener Abschnitt mit konkreten Empfehlungen gefunden. Erstelle eine neue Wochenanalyse.</p>';
   return;
  }
- card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalenderanbindung vorbereitet</span> Nach der Google-Kalender-Verbindung können wir Empfehlungen mit deinen tatsächlichen Terminen abgleichen und auf heute bzw. morgen verteilen.</p>';
+ card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
 }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
