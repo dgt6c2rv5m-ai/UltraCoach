@@ -17,7 +17,7 @@ async function importGarmin(user,token,env,request){
  const rows=items.filter(a=>a?.activityId!=null&&(a.startTimeLocal||a.startTimeGMT)).map(a=>{
   const dist=Number(a.distance)||0,dur=Number(a.duration)||0;
   const type=a.activityType?.typeKey||a.activityType?.typeName||a.activityType||"unknown";
-  return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeLocal||a.startTimeGMT,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
+  return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeGMT||a.startTimeLocal,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
  });
  if(rows.length){
   const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?on_conflict=user_id,source,source_activity_id`,{method:"POST",headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify(rows)});
@@ -49,7 +49,7 @@ async function syncRecentGarmin(user,token,env,request){
   const items=await list.json();if(!Array.isArray(items))return json({error:"garmin_unexpected_response"},502);
   const rows=items.filter(a=>a?.activityId!=null&&(a.startTimeLocal||a.startTimeGMT)).map(a=>{
    const dist=Number(a.distance)||0,dur=Number(a.duration)||0,type=a.activityType?.typeKey||a.activityType?.typeName||a.activityType||"unknown";
-   return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeLocal||a.startTimeGMT,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
+   return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeGMT||a.startTimeLocal,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
   });
   if(rows.length){
    const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?on_conflict=user_id,source,source_activity_id`,{method:"POST",headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
