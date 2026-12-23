@@ -109,3 +109,22 @@
 .annual-metrics article{min-width:0}
 .annual-metrics strong{font-size:25px}
 @media(min-width:560px){.annual-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Google Calendar planning */
+.calendar-planner{margin:18px 0;padding:16px;background:#101b28;border:1px solid var(--line);border-radius:15px}
+.calendar-planner-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.calendar-planner-heading .eyebrow{margin:0 0 4px}
+.calendar-planner-heading h3{font-size:17px;margin:0}
+.calendar-shift-items{display:grid;grid-template-columns:1fr;gap:7px;margin:10px 0 16px}
+.calendar-shift-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 11px;background:#0b1420;border:1px solid var(--line);border-radius:9px;font-size:12px}
+.calendar-shift-item strong{min-width:0;overflow-wrap:anywhere}
+.calendar-shift-item span{flex:none;color:var(--muted);text-align:right}
+.calendar-empty{font-size:12px;color:var(--muted);padding:12px;background:#0b1420;border-radius:9px}
+.calendar-training-form{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+.calendar-training-form h4{margin:0;font-size:14px;color:var(--accent)}
+.calendar-training-form>p{margin:0 0 4px}
+.calendar-training-form label{font-size:11px;color:var(--muted);margin:4px 0 0}
+.calendar-training-form input,.calendar-training-form select,.calendar-training-form textarea{width:100%;min-width:0;background:#0b1420;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 11px;font:inherit;font-size:13px}
+.calendar-form-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.calendar-training-form button{margin-top:5px}
+@media(max-width:480px){.calendar-planner{padding:13px}.calendar-form-grid{grid-template-columns:1fr 1fr}.calendar-form-grid>div:last-child{grid-column:1/-1}.calendar-shift-item{flex-direction:column;gap:3px}.calendar-shift-item span{text-align:left}}
