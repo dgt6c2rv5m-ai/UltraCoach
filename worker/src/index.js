@@ -27,6 +27,33 @@ async function importGarmin(user,token,env,request){
  return json({imported:rows.length,received:items.length,start,nextStart,done,message:done?`Import abgeschlossen: bis zu ${nextStart} Aktivitäten geprüft.`:`${nextStart} Aktivitäten geprüft – nächster Abschnitt folgt.`});
 }
 
+async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
+ const response=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=id,source_activity_id,activity_type,started_at,raw_data&user_id=eq.${user.id}&source=eq.garmin&order=started_at.desc&limit=1000`,{headers});
+ if(!response.ok)return {checked:0,missing:[],warning:"gear_warning_read_failed"};
+ const rows=await response.json(),newIds=new Set(newRunIds.map(String));
+ const targets=rows.filter(row=>/run/i.test(String(row.activity_type||""))&&(newIds.has(String(row.source_activity_id))||row.raw_data?.ultracoach_gear_check?.status==="missing"));
+ const missing=[];let checked=0;
+ for(let offset=0;offset<targets.length;offset+=4){
+  const batch=targets.slice(offset,offset+4);
+  await Promise.all(batch.map(async row=>{
+   try{
+    const gearResponse=await fetch(`https://personal.connectapi.garmin.com/gear-service/gear/filterGear?activityId=${encodeURIComponent(row.source_activity_id)}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
+    if(!gearResponse.ok)return;
+    const payload=await gearResponse.json();
+    const gear=Array.isArray(payload)?payload:(Array.isArray(payload?.gearList)?payload.gearList:(Array.isArray(payload?.gear)?payload.gear:[]));
+    const status=gear.length?"assigned":"missing",checkedAt=new Date().toISOString();
+    const raw={...(row.raw_data||{}),ultracoach_gear_check:{status,checked_at:checkedAt,gear_names:gear.map(x=>x?.displayName||x?.name).filter(Boolean)}};
+    const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?id=eq.${row.id}&user_id=eq.${user.id}`,{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({raw_data:raw})});
+    if(!saved.ok)return;
+    checked++;
+    if(status==="missing")missing.push({id:row.id,source_activity_id:row.source_activity_id,started_at:row.started_at,name:row.raw_data?.activityName||row.activity_type});
+   }catch{}
+  }));
+ }
+ return {checked,missing};
+}
+
 async function syncRecentGarmin(user,token,env,request){
  let body={};try{body=await request.json();}catch{}
  const start=Number.isInteger(body.start)&&body.start>=0?body.start:0;
@@ -52,9 +79,20 @@ async function syncRecentGarmin(user,token,env,request){
    return {user_id:user.id,source:"garmin",source_activity_id:String(a.activityId),activity_type:String(type),started_at:a.startTimeGMT||a.startTimeLocal,duration_seconds:Math.round(dur),distance_m:dist?Math.round(dist):null,elevation_gain_m:a.elevationGain??null,avg_hr:a.averageHR?Math.round(a.averageHR):null,max_hr:a.maxHR?Math.round(a.maxHR):null,avg_pace_seconds_per_km:dist>0?Math.round(dur/(dist/1000)):null,calories:a.calories?Math.round(a.calories):null,raw_data:a};
   });
   if(rows.length){
+   const runRows=rows.filter(row=>/run/i.test(row.activity_type));
+   let newRunIds=[];
+   if(runRows.length){
+    const ids=runRows.map(row=>row.source_activity_id);
+    const existing=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=source_activity_id&user_id=eq.${user.id}&source=eq.garmin&source_activity_id=in.(${ids.join(",")})`,{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`}});
+    if(!existing.ok)return json({error:"gear_check_existing_read_failed",status:existing.status},502);
+    const known=new Set((await existing.json()).map(row=>String(row.source_activity_id)));
+    newRunIds=ids.filter(id=>!known.has(String(id)));
+   }
    const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?on_conflict=user_id,source,source_activity_id`,{method:"POST",headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
    if(!saved.ok){const detail=await saved.text();return json({error:"database_write_failed",status:saved.status,detail:detail.slice(0,500)},502);}
    total+=rows.length;
+   const gearCheck=await checkGarminRunGear(user,token,env,bearer,newRunIds);
+   if(gearCheck.warning)return json({error:gearCheck.warning},502);
   }
   cursor+=items.length;pages++;
   const stamps=items.map(a=>new Date(a.startTimeGMT||a.startTimeLocal)).filter(d=>!Number.isNaN(d.getTime()));
