@@ -209,7 +209,7 @@ async function generateCoachAnalysis(user,token,env){
 
 const GOOGLE_CALENDAR_SCOPE="https://www.googleapis.com/auth/calendar.events";
 const GOOGLE_REDIRECT_URI="https://dgt6c2rv5m-ai.github.io/UltraCoach/google-oauth-callback.html";
-function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");}
+function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");}
 function unb64url(value){const s=value.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(s+"=".repeat((4-s.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 async function googleStateSign(payload,secret){
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
