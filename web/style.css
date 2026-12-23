@@ -139,3 +139,18 @@
 .calendar-schedule-item small{display:block;color:var(--muted,#666);margin:.5rem 0}
 .calendar-schedule-item button{margin-top:.65rem}
 .calendar-schedule-status{font-size:.85rem;color:var(--muted,#666)}
+
+
+/* High-contrast calendar and coach recommendation cards */
+.report-text .recommendation-grid{grid-template-columns:minmax(0,1fr);}
+.report-text .recommendation-card{background:#131f2d;border-color:#34485c;color:#edf4f8;}
+.report-text .recommendation-card h4{color:#a9dfc2;}
+.report-text .recommendation-detail{margin:0 0 .45rem;color:#edf4f8;overflow-wrap:anywhere;}
+.report-text .recommendation-detail:last-child{margin-bottom:0;}
+.calendar-schedule-items{grid-template-columns:minmax(0,1fr);}
+.calendar-schedule-item{background:#131f2d;border-color:#34485c;color:#edf4f8;}
+.calendar-schedule-meta{color:#c3d0db;}
+.calendar-schedule-item h5{color:#a9dfc2;}
+.calendar-schedule-item p{color:#edf4f8;}
+.calendar-schedule-item small,.calendar-schedule-status{color:#c3d0db;}
+.calendar-schedule-item .secondary{background:#26394a;color:#edf4f8;}
