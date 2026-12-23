@@ -353,7 +353,10 @@ async function googleTrainingEvent(user,token,env,request){
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
  if(url.pathname==="/api/v1/google/connect"&&request.method==="POST")return withCors(await googleCalendarConnect(user,env),headers);
  if(url.pathname==="/api/v1/google/callback"&&request.method==="POST")return withCors(await googleCalendarCallback(user,token,env,request),headers);
- if(url.pathname==="/api/v1/google/status"&&request.method==="GET")return withCors(await googleCalendarStatus(user,token,env),headers);\n if(url.pathname==="/api/v1/google/calendars"&&request.method==="GET")return withCors(await googleCalendarList(user,token,env),headers);\n if(url.pathname==="/api/v1/google/shifts"&&request.method==="GET")return withCors(await googleCalendarShifts(user,token,env,url),headers);\n if(url.pathname==="/api/v1/google/training-events"&&request.method==="POST")return withCors(await googleTrainingEvent(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/google/status"&&request.method==="GET")return withCors(await googleCalendarStatus(user,token,env),headers);
+ if(url.pathname==="/api/v1/google/calendars"&&request.method==="GET")return withCors(await googleCalendarList(user,token,env),headers);
+ if(url.pathname==="/api/v1/google/shifts"&&request.method==="GET")return withCors(await googleCalendarShifts(user,token,env,url),headers);
+ if(url.pathname==="/api/v1/google/training-events"&&request.method==="POST")return withCors(await googleTrainingEvent(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/sync"&&request.method==="POST")return withCors(await syncRecentGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
