@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadDashboard();loadActivities();loadLatestCoachAnalysis();loadGoogleCalendarStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -16,6 +16,30 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
  if(error){el.textContent='API erreichbar; Datenbankfehler: '+error.message;return;}
  el.textContent='API + Datenbank verbunden · '+(identity.email||'Konto bestätigt');
  }catch(e){el.textContent='Verbindung fehlgeschlagen: '+(e.message||'Netzwerkfehler');}});
+
+async function loadGoogleCalendarStatus(){
+ const status=$('#google-calendar-status'),button=$('#google-calendar-connect');
+ if(!status||!session?.access_token||!cfg.apiBaseUrl)return;
+ try{
+  const r=await fetch(cfg.apiBaseUrl+'/api/v1/google/status',{headers:{Authorization:'Bearer '+session.access_token}});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));
+  status.textContent=data.connected?'Verbunden · '+new Date(data.connected_at).toLocaleDateString('de-DE'):'Noch nicht verbunden';
+  status.classList.toggle('green',!!data.connected);
+  if(button)button.textContent=data.connected?'Google-Kalender erneut verbinden':'Google-Kalender verbinden';
+ }catch(e){status.textContent='Status nicht abrufbar';}
+}
+$('#google-calendar-connect')?.addEventListener('click',async()=>{
+ const button=$('#google-calendar-connect'),status=$('#google-calendar-message');
+ if(!session?.access_token){status.textContent='Bitte melde dich erneut an.';return;}
+ button.disabled=true;status.textContent='Google-Verbindung wird vorbereitet …';
+ try{
+  const r=await fetch(cfg.apiBaseUrl+'/api/v1/google/connect',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
+  const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));
+  location.assign(data.authorization_url);
+ }catch(e){status.textContent='Verbindung konnte nicht gestartet werden: '+(e.message||'Unbekannter Fehler');button.disabled=false;}
+});
+
 if(!configured)$('#auth-message').textContent='Noch nicht eingerichtet: Supabase-Projekt und öffentliche Client-Konfiguration fehlen.';
 render();
 
