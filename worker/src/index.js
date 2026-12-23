@@ -342,6 +342,16 @@ async function googleTrainingEvent(user,token,env,request){
  try{
   const auth=await getGoogleAccessToken(user,token,env),cal=await resolveGoogleCalendars(auth.accessToken);
   if(cal.error)return json({error:cal.error},409);
+  const conflictQuery=new URLSearchParams({timeMin:new Date(start).toISOString(),timeMax:new Date(end).toISOString(),singleEvents:"true",maxResults:"100"});
+  const busy=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.shifts.id)+"/events?"+conflictQuery.toString());
+  const berlinDate=value=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
+  const trainingFirst=berlinDate(start),trainingLast=berlinDate(new Date(Date.parse(end)-1));
+  const conflicts=(busy.items||[]).filter(e=>e.status!=="cancelled").filter(e=>{
+   if(e.start?.date&&e.end?.date)return e.start.date<=trainingLast&&e.end.date>trainingFirst;
+   const busyStart=Date.parse(e.start?.dateTime||""),busyEnd=Date.parse(e.end?.dateTime||"");
+   return Number.isFinite(busyStart)&&Number.isFinite(busyEnd)&&busyStart<Date.parse(end)&&busyEnd>Date.parse(start);
+  });
+  if(conflicts.length)return json({error:"training_conflicts_with_shift",conflicts:conflicts.map(e=>({title:e.summary||"Dienst",start:e.start?.dateTime||e.start?.date,end:e.end?.dateTime||e.end?.date}))},409);
   const q=new URLSearchParams({privateExtendedProperty:"ultracoach_id="+key,maxResults:"10"});
   const existing=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.training.id)+"/events?"+q.toString());
   const event={summary:title,description:String(body.description||"").slice(0,4000),start:{dateTime:new Date(start).toISOString()},end:{dateTime:new Date(end).toISOString()},extendedProperties:{private:{ultracoach_id:key}}};
