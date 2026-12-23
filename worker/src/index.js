@@ -207,7 +207,7 @@ async function generateCoachAnalysis(user,token,env){
 }
 
 
-const GOOGLE_CALENDAR_SCOPE="https://www.googleapis.com/auth/calendar.events";
+const GOOGLE_CALENDAR_SCOPE="https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly";
 const GOOGLE_REDIRECT_URI="https://dgt6c2rv5m-ai.github.io/UltraCoach/google-oauth-callback.html";
 function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");}
 function unb64url(value){const s=value.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(s+"=".repeat((4-s.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
@@ -217,8 +217,7 @@ async function googleStateSign(payload,secret){
  const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(data));
  return data+"."+b64url(new Uint8Array(sig));
 }
-async function googleStateVerify(state,secret){
- try{const [data,signature,...extra]=String(state||"").split(".");if(!data||!signature||extra.length)return null;
+async function googleStateVerify(state,secret){ try{const [data,signature,...extra]=String(state||"").split(".");if(!data||!signature||extra.length)return null;
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   if(!await crypto.subtle.verify("HMAC",key,unb64url(signature),new TextEncoder().encode(data)))return null;
   const payload=JSON.parse(new TextDecoder().decode(unb64url(data)));return payload.exp>Date.now()?payload:null;
@@ -266,7 +265,83 @@ async function googleCalendarStatus(user,token,env){
  const row=(await r.json())?.[0];return json({connected:!!row,connected_at:row?.connected_at||null,scope:row?.granted_scope||null});
 }
 
-export default {async fetch(request,env){
+
+async function decryptGoogleToken(row,secret){
+ const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+ const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64url(row.encryption_iv)},key,unb64url(row.encrypted_refresh_token));
+ return new TextDecoder().decode(plain);
+}
+async function getGoogleAccessToken(user,token,env){
+ if(!env.GOOGLE_OAUTH_SECRET||!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)throw new Error("google_oauth_not_configured");
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
+ const r=await fetch(env.SUPABASE_URL+"/rest/v1/google_calendar_connections?select=encrypted_refresh_token,encryption_iv,granted_scope&user_id=eq."+user.id,{headers});
+ if(!r.ok)throw new Error("google_connection_read_failed");
+ const row=(await r.json())?.[0];if(!row)throw new Error("google_not_connected");
+ let refresh;try{refresh=await decryptGoogleToken(row,env.GOOGLE_OAUTH_SECRET);}catch{throw new Error("google_token_decryption_failed");}
+ const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});
+ const data=await response.json();if(!response.ok)throw new Error("google_token_refresh_failed_"+(data.error||response.status));
+ return {accessToken:data.access_token,scope:row.granted_scope||""};
+}
+async function googleApi(accessToken,path,options={}){
+ const response=await fetch("https://www.googleapis.com/calendar/v3"+path,{...options,headers:{Authorization:"Bearer "+accessToken,Accept:"application/json",...(options.headers||{})}});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok){const err=new Error("google_calendar_api_"+response.status);err.status=response.status;err.detail=data.error?.message||data.error_description||"";throw err;}
+ return data;
+}
+async function googleCalendarList(user,token,env){
+ try{
+  const auth=await getGoogleAccessToken(user,token,env);
+  const data=await googleApi(auth.accessToken,"/users/me/calendarList?maxResults=250");
+  const calendars=(data.items||[]).map(c=>({id:c.id,summary:c.summary,primary:!!c.primary,accessRole:c.accessRole}));
+  const shifts=calendars.filter(c=>c.summary==="Dienste / Urlaub");
+  const training=calendars.filter(c=>c.summary==="Training");
+  return json({connected:true,calendars:calendars.map(c=>({summary:c.summary,primary:c.primary,accessRole:c.accessRole})),targets:{shifts:shifts.length===1?{summary:shifts[0].summary,accessRole:shifts[0].accessRole}:null,training:training.length===1?{summary:training[0].summary,accessRole:training[0].accessRole}:null},ready:shifts.length===1&&training.length===1&&["owner","writer"].includes(training[0].accessRole)});
+ }catch(e){return json({error:e.message||"google_calendar_list_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
+}
+async function resolveGoogleCalendars(accessToken){
+ const data=await googleApi(accessToken,"/users/me/calendarList?maxResults=250");
+ const items=data.items||[];
+ const find=name=>items.filter(c=>String(c.summary||"").trim().toLocaleLowerCase("de-DE")===name.toLocaleLowerCase("de-DE"));
+ const shifts=find("Dienste / Urlaub"),training=find("Training");
+ if(shifts.length!==1)return {error:shifts.length?"calendar_name_ambiguous_shifts":"calendar_shifts_not_found"};
+ if(training.length!==1)return {error:training.length?"calendar_name_ambiguous_training":"calendar_training_not_found"};
+ if(!["owner","writer"].includes(training[0].accessRole))return {error:"calendar_training_read_only"};
+ return {shifts:shifts[0],training:training[0]};
+}
+async function googleCalendarShifts(user,token,env,url){
+ const from=url.searchParams.get("from")||"",to=url.searchParams.get("to")||"";
+ const valid=s=>/^\d{4}-\d{2}-\d{2}T/.test(s)&&!Number.isNaN(Date.parse(s));
+ if(!valid(from)||!valid(to)||Date.parse(from)>=Date.parse(to)||Date.parse(to)-Date.parse(from)>90*86400000)return json({error:"invalid_date_range"},400);
+ try{
+  const auth=await getGoogleAccessToken(user,token,env),cal=await resolveGoogleCalendars(auth.accessToken);
+  if(cal.error)return json({error:cal.error},409);
+  const q=new URLSearchParams({timeMin:new Date(from).toISOString(),timeMax:new Date(to).toISOString(),singleEvents:"true",orderBy:"startTime",maxResults:"250"});
+  const data=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.shifts.id)+"/events?"+q.toString());
+  const events=(data.items||[]).filter(e=>e.status!=="cancelled").map(e=>({id:e.id,title:e.summary||"Dienst",start:e.start?.dateTime||e.start?.date||null,end:e.end?.dateTime||e.end?.date||null,allDay:!!e.start?.date}));
+  return json({calendar:"Dienste / Urlaub",events,nextPageToken:data.nextPageToken||null});
+ }catch(e){return json({error:e.message||"google_shifts_read_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
+}
+async function googleTrainingEvent(user,token,env,request){
+ let body={};try{body=await request.json();}catch{return json({error:"invalid_json"},400);}
+ const title=String(body.title||"").trim(),start=String(body.start||""),end=String(body.end||""),key=String(body.idempotencyKey||"");
+ if(!title||title.length>160||!/^\d{4}-\d{2}-\d{2}T/.test(start)||!/^\d{4}-\d{2}-\d{2}T/.test(end)||!Number.isFinite(Date.parse(start))||!Number.isFinite(Date.parse(end))||Date.parse(start)>=Date.parse(end)||! /^[A-Za-z0-9._:-]{8,100}$/.test(key))return json({error:"invalid_training_event"},400);
+ try{
+  const auth=await getGoogleAccessToken(user,token,env),cal=await resolveGoogleCalendars(auth.accessToken);
+  if(cal.error)return json({error:cal.error},409);
+  const q=new URLSearchParams({privateExtendedProperty:"ultracoach_id="+key,maxResults:"10"});
+  const existing=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.training.id)+"/events?"+q.toString());
+  const event={summary:title,description:String(body.description||"").slice(0,4000),start:{dateTime:new Date(start).toISOString()},end:{dateTime:new Date(end).toISOString()},extendedProperties:{private:{ultracoach_id:key}}};
+  let saved;
+  if(existing.items?.length){
+   saved=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.training.id)+"/events/"+encodeURIComponent(existing.items[0].id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(event)});
+  }else{
+   saved=await googleApi(auth.accessToken,"/calendars/"+encodeURIComponent(cal.training.id)+"/events",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(event)});
+  }
+  return json({saved:true,updated:!!existing.items?.length,calendar:"Training",event:{id:saved.id,summary:saved.summary,start:saved.start?.dateTime,end:saved.end?.dateTime,htmlLink:saved.htmlLink}});
+ }catch(e){return json({error:e.message||"google_training_event_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
+}
+\nexport default {async fetch(request,env){
  const origin=request.headers.get("Origin")||"",headers=cors(origin,env.ALLOWED_ORIGIN||"");
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  const url=new URL(request.url);
@@ -278,7 +353,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/v1/me"&&request.method==="GET")return json({id:user.id,email:user.email},200,headers);
  if(url.pathname==="/api/v1/google/connect"&&request.method==="POST")return withCors(await googleCalendarConnect(user,env),headers);
  if(url.pathname==="/api/v1/google/callback"&&request.method==="POST")return withCors(await googleCalendarCallback(user,token,env,request),headers);
- if(url.pathname==="/api/v1/google/status"&&request.method==="GET")return withCors(await googleCalendarStatus(user,token,env),headers);
+ if(url.pathname==="/api/v1/google/status"&&request.method==="GET")return withCors(await googleCalendarStatus(user,token,env),headers);\n if(url.pathname==="/api/v1/google/calendars"&&request.method==="GET")return withCors(await googleCalendarList(user,token,env),headers);\n if(url.pathname==="/api/v1/google/shifts"&&request.method==="GET")return withCors(await googleCalendarShifts(user,token,env,url),headers);\n if(url.pathname==="/api/v1/google/training-events"&&request.method==="POST")return withCors(await googleTrainingEvent(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/sync"&&request.method==="POST")return withCors(await syncRecentGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
