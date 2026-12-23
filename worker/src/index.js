@@ -369,6 +369,7 @@ async function googleTrainingEvent(user,token,env,request){
  }catch(e){return json({error:e.message||"google_training_event_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502);}
 }
 
+// Strava OAuth: keep the deployed API routes in sync with this source.
 const STRAVA_CLIENT_ID="311588";
 const STRAVA_REDIRECT_URI="https://dgt6c2rv5m-ai.github.io/UltraCoach/strava-oauth-callback.html";
 const STRAVA_SCOPE="read,activity:read_all,activity:write";
