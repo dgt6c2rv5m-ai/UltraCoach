@@ -410,7 +410,7 @@ function renderOverviewRecommendation(markdown){
   return;
  }
  card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
- const description=$('#calendar-training-description');if(description&&!description.value)description.value=section.replace(/^#{1,6}\\s*/gm,'').trim();
+ const description=$('#calendar-training-description');if(description&&!description.value)description.value=section.replace(/^#{1,6}\s*/gm,'').trim();
 }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
