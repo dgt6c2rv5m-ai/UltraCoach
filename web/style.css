@@ -182,3 +182,12 @@
 @media(max-width:480px){.strength-entry-panel,.strength-history-panel{padding:12px}.strength-session-grid{grid-template-columns:1fr 1fr}.strength-session-grid label:last-child{grid-column:1/-1}.strength-set-head,.strength-set-row{grid-template-columns:25px minmax(0,1fr) minmax(0,1fr) 26px}.strength-set-head{font-size:9px}.strength-set-row input{font-size:12px;padding:8px 3px}}
 
 #strava-sync{margin:8px 0 0}.setting+.secondary{margin-top:8px}
+
+.gear-warning{margin:0 0 16px;padding:14px 15px;border:1px solid #9a6b32;background:rgba(154,107,50,.13);border-radius:13px;color:var(--text)}
+.gear-warning[hidden]{display:none}
+.gear-warning-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gear-warning-heading strong{font-size:15px;color:#ffd18b}
+.gear-warning-heading span{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#ffd18b;border:1px solid rgba(255,209,139,.35);padding:4px 7px;border-radius:20px}
+.gear-warning p{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0}
+.gear-warning ul{margin:8px 0 0;padding-left:18px;font-size:12px}
+.gear-warning li{margin:4px 0}
