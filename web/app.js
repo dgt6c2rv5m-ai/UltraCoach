@@ -347,10 +347,42 @@ async function loadLatestCoachAnalysis(){
   if(!result.found){renderOverviewRecommendation('');status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
   renderCoachReport(output,result);
   renderOverviewRecommendation(result.analysis||'');
+  renderCalendarTrainingSchedule(result.training_schedule||[]);
+  renderCalendarTrainingSchedule(result.training_schedule||[]);
   const created=formatCoachDateTime(result.created_at);
   status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
+let currentTrainingSchedule=[];
+function renderCalendarTrainingSchedule(schedule){
+ currentTrainingSchedule=Array.isArray(schedule)?schedule:[];
+ const box=$('#calendar-training-schedule');if(!box)return;
+ if(!currentTrainingSchedule.length){box.innerHTML='<p class="calendar-empty">Noch kein konkreter Trainingsplan vorhanden. Erstelle eine neue Wochenanalyse; UltraCoach plant dann einzelne Einheiten passend zu deinen Diensten und Urlaubstagen.</p>';return;}
+ box.innerHTML='<div class="calendar-schedule-items">'+currentTrainingSchedule.map((item,i)=>{
+  const d=new Date(item.date+'T12:00:00'),date=d.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'});
+  const duration=Number(item.duration_minutes)||0;
+  return '<article class="calendar-schedule-item"><div class="calendar-schedule-meta"><strong>'+escapeHtml(date)+' · '+escapeHtml(item.start_time||'')+'</strong><span>'+duration+' min</span></div><h5>'+escapeHtml(item.title||'Training')+'</h5><p>'+escapeHtml(item.description||'')+'</p>'+(item.reason?'<small>'+escapeHtml(item.reason)+'</small>':'')+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+i+'">Diesen Termin in „Training“ übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+i+'" role="status"></p></article>';
+ }).join('')+'</div>';
+}
+async function saveSuggestedTraining(item,status){
+ if(!session?.access_token)throw new Error('Bitte melde dich erneut an.');
+ const start=new Date(item.date+'T'+item.start_time+':00');
+ if(Number.isNaN(start.getTime()))throw new Error('Datum oder Uhrzeit ist ungültig.');
+ const end=new Date(start.getTime()+Number(item.duration_minutes)*60000);
+ const startIso=start.toISOString(),endIso=end.toISOString();
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode([item.title,startIso,endIso].join('|')));
+ const key='uc-'+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('');
+ status.textContent='Wird im Kalender „Training“ gespeichert …';
+ const response=await fetch(cfg.apiBaseUrl+'/api/v1/google/training-events',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({title:item.title,start:startIso,end:endIso,description:item.description,idempotencyKey:key})});
+ const result=await response.json();if(!response.ok)throw new Error(result.detail||result.error||('HTTP '+response.status));
+ status.textContent=(result.updated?'Termin aktualisiert: ':'Termin eingetragen: ')+formatCoachDateTime(result.event?.start);
+}
+$('#calendar-training-schedule')?.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-calendar-schedule]');if(!button)return;
+ const index=Number(button.dataset.calendarSchedule),item=currentTrainingSchedule[index],status=$('#calendar-schedule-status-'+index);if(!item)return;
+ button.disabled=true;button.textContent='Wird gespeichert …';
+ try{await saveSuggestedTraining(item,status);button.textContent='Im Kalender eingetragen';}catch(err){status.textContent='Eintragen fehlgeschlagen: '+(err.message||'Fehler');button.disabled=false;button.textContent='Diesen Termin in „Training“ übernehmen';}
+});
 function localDateValue(date){const d=new Date(date.getTime()-date.getTimezoneOffset()*60000);return d.toISOString().slice(0,10);}
 function loadCalendarPlanningPanel(){
  const panel=$('#calendar-planner'),list=$('#calendar-shift-list');
@@ -361,9 +393,10 @@ function loadCalendarPlanningPanel(){
  .then(data=>{
   const events=Array.isArray(data.events)?data.events:[];
   list.innerHTML=events.length?'<p class="muted">Deine eingetragenen Dienste und Urlaubstermine:</p><div class="calendar-shift-items">'+events.map(e=>{
-   const start=e.start?new Date(e.allDay?e.start+'T12:00:00':e.start):null,end=e.end?new Date(e.allDay?e.end+'T12:00:00':e.end):null;
-   const date=start&&!Number.isNaN(start.getTime())?start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'}):escapeHtml(e.start||'');
-   const time=e.allDay?'Ganztägig':start?start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+(end?' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):''):'';
+   const start=e.start?new Date(e.all_day?e.start+'T12:00:00':e.start):null,end=e.end?new Date(e.all_day?(e.end_inclusive||e.end)+'T12:00:00':e.end):null;
+   const fmt=d=>d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'}):'';
+   const date=e.all_day&&end&&fmt(start)!==fmt(end)?fmt(start)+' – '+fmt(end):fmt(start)||escapeHtml(e.start||'');
+   const time=e.all_day?'Ganztägig':start?start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+(end?' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):''):'';
    return '<div class="calendar-shift-item"><strong>'+escapeHtml(e.title)+'</strong><span>'+escapeHtml(date)+' · '+escapeHtml(time)+'</span></div>';
   }).join('')+'</div>':'<p class="calendar-empty">In den nächsten 14 Tagen sind im Kalender „Dienste / Urlaub“ keine Termine eingetragen.</p>';
   const dateInput=$('#calendar-training-date');if(dateInput&&!dateInput.value){const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);dateInput.value=localDateValue(tomorrow);}
