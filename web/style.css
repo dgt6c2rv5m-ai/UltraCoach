@@ -180,3 +180,5 @@
 .strength-history-card ul{margin:8px 0;padding-left:18px;font-size:12px}
 .strength-history-card li{margin:4px 0}.strength-history-card p{font-size:12px;color:var(--muted);margin:8px 0 0}
 @media(max-width:480px){.strength-entry-panel,.strength-history-panel{padding:12px}.strength-session-grid{grid-template-columns:1fr 1fr}.strength-session-grid label:last-child{grid-column:1/-1}.strength-set-head,.strength-set-row{grid-template-columns:25px minmax(0,1fr) minmax(0,1fr) 26px}.strength-set-head{font-size:9px}.strength-set-row input{font-size:12px;padding:8px 3px}}
+
+#strava-sync{margin:8px 0 0}.setting+.secondary{margin-top:8px}
