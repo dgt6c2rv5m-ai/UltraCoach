@@ -140,7 +140,7 @@ async function loadDashboard(mode=dashboardMode){
   const isRun=a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''));
   const isBike=a=>/cycl|bik|virtual_ride/i.test(String(a.activity_type||''));
   const isSwim=a=>/swim/i.test(String(a.activity_type||''));
-  const isStrength=a=>/strength|weight_training|weightlifting|gym|fitness_equipment/i.test(String(a.activity_type||''));
+  const isStrength=a=>/strength|weight_training|weightlifting|gym|fitness_equipment|cardio/i.test(String(a.activity_type||''));
   const runs=data.filter(isRun),bikes=data.filter(isBike),swims=data.filter(isSwim),strength=data.filter(isStrength);
   $('#year-run-km').textContent=km(sum(runs,'distance_m'));
   $('#year-bike-km').textContent=km(sum(bikes,'distance_m'));
@@ -188,7 +188,7 @@ function recoveryType(type){
  if(/run|running|trail_run|treadmill|walk|hike/.test(t))return 'Laufen';
  if(/cycl|bik|ride/.test(t))return 'Radfahren';
  if(/swim/.test(t))return 'Schwimmen';
- if(/strength|weight|gym|fitness/.test(t))return 'Kraft';
+ if(/strength|weight|gym|fitness|cardio/.test(t))return 'Kraft';
  if(/yoga|pilates|mobility|stretch/.test(t))return 'Beweglichkeit';
  return 'Sonstiges';
 }
