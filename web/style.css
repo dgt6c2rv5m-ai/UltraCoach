@@ -284,4 +284,4 @@
 .muscle-map-note{font-size:10px;line-height:1.45;margin:10px 0 0}
 @media(max-width:480px){.muscle-map-panel{padding:12px}.muscle-map-content{grid-template-columns:1fr}.muscle-silhouettes{max-height:210px}.muscle-legend{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}}
 
-@media(min-width:821px){header,main,footer{max-width:1120px}main{padding-left:28px;padding-right:28px}}
+@media(min-width:821px) and (max-width:1099px){header,main,footer{max-width:1120px}main{padding-left:28px;padding-right:28px}}
