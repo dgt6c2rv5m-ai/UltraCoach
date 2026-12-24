@@ -268,3 +268,18 @@
 @media(min-width:1100px){header,main,footer{max-width:1440px}main{padding-left:32px;padding-right:32px}.overview-grid{grid-template-columns:minmax(0,1.25fr) minmax(380px,.75fr);gap:24px}.training-status-card{padding:26px 30px}.metrics article,.recovery-metrics article{padding:14px}.recovery-chart{gap:11px}.recovery-week{grid-template-columns:52px minmax(0,1fr) 52px 56px;font-size:11px}.recovery-week-track{height:15px}.overview-secondary .calendar-planner{max-height:none}}
 @media(max-width:820px){.overview-grid{grid-template-columns:minmax(0,1fr)}.overview-secondary>.next-recommendation-panel{margin-top:18px}}
 @media(max-width:480px){.training-status-card{padding:16px;border-radius:15px}.training-status-card h2{font-size:23px}.training-status-card>p:not(.eyebrow){font-size:13px}.overview-grid{gap:4px}.overview-details>summary{padding:12px}}
+
+/* 28-day strength muscle map */
+.muscle-map-panel{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#142333,#0e1824)}
+.muscle-map-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.muscle-map-heading .eyebrow{margin:0 0 4px}.muscle-map-heading h3{margin:0;font-size:17px}
+.muscle-map-content{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(120px,.85fr);gap:10px;align-items:center}
+.muscle-silhouettes{display:block;width:100%;max-height:250px}
+.muscle-legend{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}
+.muscle-legend-item{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#c5d2dc;font-size:10px}
+.muscle-legend-item span{display:flex;align-items:center;gap:5px}
+.muscle-legend-item i{width:8px;height:8px;border-radius:50%;background:#ef8aa5;opacity:.15}
+.muscle-legend-item i.active{opacity:1;box-shadow:0 0 8px rgba(239,138,165,.35)}
+.muscle-legend-item strong{font-size:11px;color:#f0f5f8}
+.muscle-map-note{font-size:10px;line-height:1.45;margin:10px 0 0}
+@media(max-width:480px){.muscle-map-panel{padding:12px}.muscle-map-content{grid-template-columns:1fr}.muscle-silhouettes{max-height:210px}.muscle-legend{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}}
