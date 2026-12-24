@@ -32,7 +32,7 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
  const response=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=id,source_activity_id,activity_type,started_at,raw_data&user_id=eq.${user.id}&source=eq.garmin&order=started_at.desc&limit=1000`,{headers});
  if(!response.ok)return {checked:0,missing:[],warning:"gear_warning_read_failed"};
  const rows=await response.json(),newIds=new Set(newRunIds.map(String));
- const targets=rows.filter(row=>/run/i.test(String(row.activity_type||""))&&(newIds.has(String(row.source_activity_id))||!row.raw_data?.ultracoach_gear_check?.status||row.raw_data?.ultracoach_gear_check?.status==="missing"));
+ const targets=rows.filter(row=>{if(!/run/i.test(String(row.activity_type||"")))return false;const status=row.raw_data?.ultracoach_gear_check?.status;const recent=Date.parse(row.started_at)>=Date.now()-30*24*60*60*1000;return newIds.has(String(row.source_activity_id))||status==="missing"||(!status&&recent);});
  const missing=[];let checked=0;
  for(let offset=0;offset<targets.length;offset+=4){
   const batch=targets.slice(offset,offset+4);
