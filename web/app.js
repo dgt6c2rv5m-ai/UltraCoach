@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -380,6 +380,38 @@ async function loadStrengthActivityMatches(){
   return '<option value="'+a.id+'">'+time+' · '+escapeHtml(activityName(a.activity_type))+' · '+duration+hr+' ('+escapeHtml(a.source||'Garmin')+')</option>';
  }).join('');
  if(matches.length===1)select.value=matches[0].id;
+}
+async function loadMuscleMap(){
+ const box=$('#muscle-map-content');if(!box||!supabase||!session)return;
+ try{
+  const since=new Date(Date.now()-28*86400000).toISOString();
+  const {data:workouts,error}=await supabase.from('strength_workouts').select('id,created_at').gte('created_at',since).order('created_at',{ascending:false}).limit(100);
+  if(error)throw error;
+  const ids=(workouts||[]).map(x=>x.id);
+  if(!ids.length){box.innerHTML='<p class="muted">In den letzten 28 Tagen sind noch keine strukturierten Krafttrainingssätze erfasst.</p>';$('#muscle-map-total').textContent='0 Sätze';return;}
+  const {data:sets,error:setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number').in('workout_id',ids);
+  if(setError)throw setError;
+  const groups={Brust:0,Rücken:0,Schultern:0,Bizeps:0,Trizeps:0,Rumpf:0,Quadrizeps:0,Gesäß:0,Beinbeuger:0};
+  const classify=name=>{const n=String(name||'').toLowerCase(),out=[];
+   if(/brust|chest|bench|bankdrück|flieg/.test(n))out.push('Brust');
+   if(/lat|rudern|row|rücken|hyperextension|kreuzheben/.test(n))out.push('Rücken');
+   if(/schulter|shoulder|lateral raise|seitheben|overhead/.test(n))out.push('Schultern');
+   if(/curl|bizeps|biceps/.test(n))out.push('Bizeps');
+   if(/trizeps|triceps|pushdown/.test(n))out.push('Trizeps');
+   if(/pallof|dead bug|bauch|core|plank|abdominal|russian twist/.test(n))out.push('Rumpf');
+   if(/beinpresse|squat|kniebeuge|leg extension|ausfallschritt|bulgarian/.test(n))out.push('Quadrizeps');
+   if(/hip thrust|glute|gesäß|bridge|bulgarian|ausfallschritt/.test(n))out.push('Gesäß');
+   if(/rumänisch|romanian|leg curl|beinbeuger|hamstring|hyperextension|kreuzheben/.test(n))out.push('Beinbeuger');
+   return [...new Set(out)];};
+  (sets||[]).forEach(s=>classify(s.exercise_name).forEach(k=>groups[k]++));
+  const total=(sets||[]).length,active=Object.values(groups).filter(v=>v>0).length;
+  $('#muscle-map-total').textContent=total+' Sätze · '+active+'/9 Gruppen';
+  const opacity=k=>groups[k]?Math.min(.95,.3+groups[k]*.08):.12;
+  const ellipse=(cx,cy,rx,ry,k)=>'<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+rx+'" ry="'+ry+'" fill="#ef8aa5" opacity="'+opacity(k)+'" stroke="#ffd0db" stroke-opacity="'+(groups[k]?.7:.12)+'" stroke-width="1"/>';
+  const svg='<svg class="muscle-silhouettes" viewBox="0 0 320 250" role="img" aria-label="Schematische Vorder- und Rückansicht der beanspruchten Muskelgruppen"><g fill="#34495b" stroke="#8da4b7" stroke-width="1.5"><circle cx="82" cy="24" r="13"/><path d="M66 43 Q52 48 48 69 L38 119 Q36 128 44 130 Q51 132 54 122 L64 82 L65 132 L58 207 Q58 218 67 219 Q75 220 77 209 L82 151 L87 209 Q89 220 97 219 Q106 218 105 207 L99 132 L100 82 L110 122 Q113 132 121 130 Q128 128 125 119 L116 69 Q112 48 98 43Z"/><circle cx="238" cy="24" r="13"/><path d="M222 43 Q208 48 204 69 L194 119 Q192 128 200 130 Q207 132 210 122 L220 82 L221 132 L214 207 Q214 218 223 219 Q231 220 233 209 L238 151 L243 209 Q245 220 253 219 Q262 218 261 207 L255 132 L256 82 L266 122 Q269 132 277 130 Q284 128 281 119 L272 69 Q268 48 254 43Z"/></g><g>'+ellipse(72,62,13,9,'Schultern')+ellipse(92,62,13,9,'Schultern')+ellipse(82,77,16,10,'Brust')+ellipse(82,105,12,22,'Rumpf')+ellipse(67,94,6,16,'Bizeps')+ellipse(97,94,6,16,'Bizeps')+ellipse(61,116,6,15,'Trizeps')+ellipse(103,116,6,15,'Trizeps')+ellipse(72,158,9,25,'Quadrizeps')+ellipse(92,158,9,25,'Quadrizeps')+ellipse(72,193,7,17,'Beinbeuger')+ellipse(92,193,7,17,'Beinbeuger')+ellipse(228,63,12,10,'Schultern')+ellipse(248,63,12,10,'Schultern')+ellipse(238,82,17,23,'Rücken')+ellipse(238,111,12,17,'Rücken')+ellipse(238,133,14,10,'Gesäß')+ellipse(223,160,9,25,'Beinbeuger')+ellipse(253,160,9,25,'Beinbeuger')+ellipse(223,194,7,16,'Quadrizeps')+ellipse(253,194,7,16,'Quadrizeps')+'</g><g fill="#9aabba" font-size="10" text-anchor="middle"><text x="82" y="239">Vorderseite</text><text x="238" y="239">Rückseite</text></g></svg>';
+  const legend=Object.entries(groups).map(([k,v])=>'<div class="muscle-legend-item"><span><i class="'+(v?'active':'')+'"></i>'+k+'</span><strong>'+v+'</strong></div>').join('');
+  box.innerHTML='<div class="muscle-visual">'+svg+'</div><div class="muscle-legend">'+legend+'</div>';
+ }catch(e){box.innerHTML='<p class="muted">Muskelkarte konnte nicht geladen werden: '+escapeHtml(e.message||'Unbekannter Fehler')+'</p>';}
 }
 async function loadStrengthWorkouts(){
  const box=$('#strength-workout-list');if(!box||!supabase||!session)return;
