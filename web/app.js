@@ -202,21 +202,21 @@ function renderRecoveryChart(weeks){
  const colors={Laufen:'#a9dfc2',Radfahren:'#83b9d1',Schwimmen:'#7298d2',Kraft:'#d5b17b',Beweglichkeit:'#ba9bd8',Sonstiges:'#82909e'};
  box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track">'+keys.map(k=>w.types[k]>0?'<i style="width:'+(w.types[k]/max*100)+'%;background:'+colors[k]+'"></i>':'').join('')+'</div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('')+'<div class="recovery-legend">'+keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')+'</div>';
 }
-function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours}){
+function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours,hrvFresh,rhrFresh,sleepFresh}){
  const card=$('#training-status-card');if(!card)return;
  const signals=[],concerns=[];
- const hrvLow=hrv?.status==='LOW'||(hrv?.lastNightAvg!=null&&hrv?.baseline?.lowUpper!=null&&Number(hrv.lastNightAvg)<Number(hrv.baseline.lowUpper));
+ const hrvLow=hrvFresh&&(hrv?.status==='LOW'||(hrv?.lastNightAvg!=null&&hrv?.baseline?.lowUpper!=null&&Number(hrv.lastNightAvg)<Number(hrv.baseline.lowUpper)));
  if(hrvLow)concerns.push('HRV unter Garmin-Basisbereich');
- else if(hrvAvg!=null&&hrvPrevAvg!=null&&hrvAvg<hrvPrevAvg*.9)concerns.push('HRV deutlich unter Vorperiode');
- else if(hrv?.status==='BALANCED')signals.push('HRV im Garmin-Basisbereich');
- if(rhrAvg!=null&&rhrPrevAvg!=null){if(rhrAvg>=rhrPrevAvg+5)concerns.push('Ruhepuls erhöht');else if(rhrAvg<=rhrPrevAvg+2)signals.push('Ruhepuls stabil');}
- if(sleepSeconds>0){if(sleepSeconds<5.5*3600)concerns.push('Letzte Schlafdauer kurz');else if(sleepSeconds>=6.5*3600)signals.push('Letzte Schlafdauer ausreichend');}
+ else if(hrvFresh&&hrvAvg!=null&&hrvPrevAvg!=null&&hrvAvg<hrvPrevAvg*.9)concerns.push('HRV deutlich unter Vorperiode');
+ else if(hrvFresh&&hrv?.status==='BALANCED')signals.push('HRV im Garmin-Basisbereich');
+ if(rhrFresh&&rhrAvg!=null&&rhrPrevAvg!=null){if(rhrAvg>=rhrPrevAvg+5)concerns.push('Ruhepuls erhöht');else if(rhrAvg<=rhrPrevAvg+2)signals.push('Ruhepuls stabil');}
+ if(sleepFresh&&sleepSeconds>0){if(sleepSeconds<5.5*3600)concerns.push('Letzte Schlafdauer kurz');else if(sleepSeconds>=6.5*3600)signals.push('Letzte Schlafdauer ausreichend');}
  if(recentHours!=null&&previousHours!=null&&previousHours>0&&recentHours>previousHours*1.4)signals.push('Trainingszeit deutlich gestiegen');
  let title='Deine Erholung ist noch nicht eindeutig einzuordnen.',badge='Datenlage offen',summary='Es liegen noch nicht genügend übereinstimmende Signale für eine klare Trainingsfreigabe oder Warnung vor. Orientiere dich zusätzlich an deinem Befinden und dem geplanten Wiedereinstieg.';
  let tone='status-neutral';
  if(concerns.length>=2||(concerns.length>=1&&signals.includes('Trainingszeit deutlich gestiegen'))){title='Heute lieber aufmerksam bleiben.';badge='Erholung beobachten';summary='Mehrere Erholungssignale sind auffällig. Plane keine zusätzliche Härte ein und bewerte Schlaf, Schichtdienst und dein subjektives Befinden mit.';tone='status-watch';}
  else if(concerns.length===1){title='Deine Erholung verdient etwas Aufmerksamkeit.';badge='Im Blick behalten';summary='Ein einzelner Wert weicht ab. Das ist noch kein Krankheits- oder Überlastungsnachweis. Halte die Belastung kontrolliert und prüfe, ob weitere Signale dazukommen.';tone='status-watch';}
- else if(hrv?.status==='BALANCED'&&rhrAvg!=null&&rhrPrevAvg!=null&&rhrAvg<rhrPrevAvg+3&&sleepSeconds>=6*3600){title='Deine Erholung wirkt stabil.';badge='Günstige Signale';summary='HRV, Ruhepuls und die letzte Schlafaufzeichnung zeigen aktuell keine deutliche Auffälligkeit. Das spricht für eine normale, kontrollierte Einheit – nicht automatisch für einen harten Reiz.';tone='status-stable';}
+ else if(hrvFresh&&rhrFresh&&sleepFresh&&hrv?.status==='BALANCED'&&rhrAvg!=null&&rhrPrevAvg!=null&&rhrAvg<rhrPrevAvg+3&&sleepSeconds>=6*3600){title='Deine Erholung wirkt stabil.';badge='Günstige Signale';summary='HRV, Ruhepuls und die letzte Schlafaufzeichnung zeigen aktuell keine deutliche Auffälligkeit. Das spricht für eine normale, kontrollierte Einheit – nicht automatisch für einen harten Reiz.';tone='status-stable';}
  const tags=[...signals,...concerns];if(!tags.length)tags.push('Erholungsdaten noch unvollständig');if(recentHours!=null)tags.push('Trainingszeit 7 Tage: '+recentHours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h');
  $('#training-status-title').textContent=title;$('#training-status-badge').textContent=badge;$('#training-status-summary').textContent=summary;$('#training-status-signals').innerHTML=tags.map(x=>'<span>'+escapeHtml(x)+'</span>').join('');
  card.classList.remove('status-stable','status-watch','status-neutral');card.classList.add(tone);
@@ -301,8 +301,9 @@ async function loadLoadRecovery(range=recoveryRange){
   if(hrv.status==='LOW'||(hrvValue!=null&&hrv.baseline?.lowUpper!=null&&hrvValue<hrv.baseline.lowUpper))interpretation='HRV liegt unter deinem Garmin-Basisbereich. Das ist ein Hinweis, zusammen mit Ruhepuls, Schlaf, subjektivem Gefühl und Schichtdienst zu prüfen – kein alleiniger Grund für eine Trainingsentscheidung.';
   else if(hrv.status==='BALANCED'&&hrvValue!=null&&latest.heartRate?.restingValue!=null)interpretation='Die zuletzt verfügbaren HRV-Werte liegen im Garmin-Basisbereich. Das ist ein positives Signal, ersetzt aber nicht die gemeinsame Betrachtung von Schlaf, Ruhepuls, Trainingslast und deinem Befinden.';
 recoveryText('#recovery-interpretation',interpretation);
-  renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours});
- }catch(e){recoveryText('#recovery-data-status','Daten nicht geladen');recoveryText('#recovery-footnote','Dashboard konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler'));}
+  const recentMetricDate=value=>{if(!value)return false;const raw=typeof value==='number'&&value<1e12?value*1000:value;const stamp=new Date(raw).getTime();return Number.isFinite(stamp)&&Date.now()-stamp<3*86400000&&stamp<=Date.now()+3600000;};
+  renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours,hrvFresh:recentMetricDate(hrv.calendarDate),rhrFresh:recentMetricDate(latest.calendarDate),sleepFresh:recentMetricDate(sleepEnd||sleepStart)});
+ }catch(e){recoveryText('#recovery-data-status','Daten nicht geladen');recoveryText('#recovery-footnote','Dashboard konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler'));const card=$('#training-status-card');if(card){card.classList.remove('status-stable','status-watch');card.classList.add('status-neutral');recoveryText('#training-status-title','Trainingsstatus aktuell nicht verfügbar.');recoveryText('#training-status-badge','Datenfehler');recoveryText('#training-status-summary','Die aktuelle Datenauswertung ist fehlgeschlagen. Bitte aktualisiere die Garmin-Daten und lade die Übersicht erneut.');}}
 }
 document.querySelectorAll('[data-recovery-range]').forEach(b=>b.addEventListener('click',()=>loadLoadRecovery(Number(b.dataset.recoveryRange))));
 
