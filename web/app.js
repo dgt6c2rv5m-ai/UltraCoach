@@ -274,10 +274,20 @@ async function loadLoadRecovery(range=recoveryRange){
   const sleeps=byType('sleep').flatMap(x=>Array.isArray(x)?x:(x.data&&Array.isArray(x.data)?x.data:[x])).filter(x=>recoveryNum(x.sleepTimeSeconds)>0).sort((a,b)=>recoveryNum(b.sleepEndTimestampLocal||b.sleepEndTimestampGMT||b.id)-recoveryNum(a.sleepEndTimestampLocal||a.sleepEndTimestampGMT||a.id));
   const sleep=sleeps[0]||{};
   const sleepSeconds=recoveryNum(sleep.sleepTimeSeconds);
-  const sleepStart=sleep.sleepStartTimestampLocal||sleep.sleepStartTimestampGMT||sleep.id;
-  const sleepEnd=sleep.sleepEndTimestampLocal||sleep.sleepEndTimestampGMT;
+  // Garmin's Local timestamps are epoch values shifted by the UTC offset.
+  // Format those as UTC wall-clock values; GMT timestamps are real instants
+  // and must be formatted in Europe/Berlin.
+  const fmtSleepTime=(gmt,local,fallback)=>{
+    if(gmt!=null)return fmtDateTime(gmt);
+    const value=local??fallback;
+    if(value==null||value==='')return '';
+    const d=new Date(value);
+    return Number.isNaN(d.getTime())?'':new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'}).format(d)+' Uhr';
+  };
+  const sleepStart=sleep.sleepStartTimestampGMT??sleep.sleepStartTimestampLocal??sleep.id;
+  const sleepEnd=sleep.sleepEndTimestampGMT??sleep.sleepEndTimestampLocal;
   recoveryText('#recovery-sleep',sleepSeconds?Math.floor(sleepSeconds/3600)+' h '+Math.round((sleepSeconds%3600)/60)+' min':'–');
-  recoveryText('#recovery-sleep-sub',sleepStart?fmtDateTime(sleepStart)+' – '+fmtDateTime(sleepEnd):'keine auswertbare Schlafdauer');
+  recoveryText('#recovery-sleep-sub',sleepStart?fmtSleepTime(sleep.sleepStartTimestampGMT,sleep.sleepStartTimestampLocal,sleep.id)+' – '+fmtSleepTime(sleep.sleepEndTimestampGMT,sleep.sleepEndTimestampLocal):'keine auswertbare Schlafdauer');
   const hrvValue=hrv.lastNightAvg??hrv.weeklyAvg;
   const hrvSamples=hrvDays.slice(0,7).map(x=>recoveryNum(x.lastNightAvg??x.weeklyAvg)).filter(x=>x>0);
   const hrvPrev=hrvDays.slice(7,14).map(x=>recoveryNum(x.lastNightAvg??x.weeklyAvg)).filter(x=>x>0);
