@@ -298,3 +298,17 @@
 .activity-accordion>.activity-list{padding:0 16px}
 .activity-accordion>.activity-footnote{margin:12px 16px 16px}
 @media(min-width:821px){.activity-accordion>summary{padding:18px 22px}.activity-accordion>.strength-entry-panel,.activity-accordion>.strength-history-panel{padding:22px}.activity-accordion>.activity-list{padding:0 22px}}
+
+/* Coach weekly tiles: individually expandable, newest first */
+.report-week-accordion{display:block;overflow:hidden;padding:0}
+.report-week-accordion>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;cursor:pointer;list-style:none;padding:13px 15px}
+.report-week-accordion>summary::-webkit-details-marker{display:none}
+.report-week-accordion>summary:after{content:"＋";margin-left:auto;color:var(--accent);font-size:15px}
+.report-week-accordion[open]>summary:after{content:"−"}
+.report-week-accordion>summary strong{font-size:13px}
+.report-week-preview{color:var(--muted);font-size:11px}
+.report-week-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 15px 14px}
+.report-week-details>div{display:flex;flex-direction:column;gap:4px;padding:9px;border-radius:9px;background:rgba(95,125,150,.09)}
+.report-week-details span{font-size:10px;color:var(--muted)}
+.report-week-details b{font-size:13px;color:var(--text)}
+@media(max-width:520px){.report-week-accordion>summary{gap:6px;padding:12px}.report-week-accordion>summary strong{width:100%}.report-week-preview{font-size:10px}.report-week-details{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 12px 12px}}
