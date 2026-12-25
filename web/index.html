@@ -55,7 +55,9 @@
 <div class="rm-claims"><strong>ENDLESS PROGRESS.</strong><span>ONE MORE.</span></div>
 <div class="rm-layout"><section class="rm-composer"><h3>Beitrag gestalten</h3>
 <label>Vorlage<select id="rm-template"><option value="color">Farbe · Abenteuer</option><option value="mono">Schwarz-Weiß</option><option value="stats">Daten · Ergebnis</option></select></label>
-<label>Aktivität<select id="rm-activity"><option value="">Aktivitäten werden geladen …</option></select></label>
+<label>Beitragsart<select id="rm-mode"><option value="single">Einzelne Aktivität</option><option value="day">Tagesübersicht · alle Aktivitäten</option></select></label>
+<div id="rm-single-wrap"><label>Aktivität<select id="rm-activity"><option value="">Aktivitäten werden geladen …</option></select></label></div>
+<div id="rm-day-wrap" hidden><label>Tag für die Übersicht<input id="rm-date" type="date"></label><p id="rm-day-summary" class="rm-help">Alle Aktivitäten dieses Tages werden automatisch berücksichtigt.</p></div>
 <label>Überschrift<input id="rm-title" maxlength="70" placeholder="z. B. Ein weiterer Schritt"></label>
 <label>Text / persönliche Notiz<textarea id="rm-caption" rows="3" maxlength="220" placeholder="Was bleibt von dieser Einheit?"></textarea></label>
 <label>Zusatzzeile (optional)<input id="rm-tagline" maxlength="60" placeholder="z. B. ONE MORE."></label>
