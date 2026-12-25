@@ -938,7 +938,7 @@ async function rmArtwork(){
  let img=null;if(rmPhotoData)img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Foto konnte nicht geladen werden.'));i.src=rmPhotoData;});
  if(img){const photoHeight=dayMode?500:isStrengthPost?600:template==='stats'?650:800;rmCover(x,img,1080,photoHeight,mono);const g=x.createLinearGradient(0,Math.max(180,photoHeight-260),0,photoHeight);g.addColorStop(0,'rgba(37,40,43,0)');g.addColorStop(1,dark);x.fillStyle=g;x.fillRect(0,Math.max(180,photoHeight-260),1080,photoHeight-Math.max(180,photoHeight-260));}
  else{x.fillStyle=gray;x.fillRect(0,0,1080,1350);x.save();x.strokeStyle=orange;x.lineWidth=7;x.globalAlpha=.7;for(let i=0;i<5;i++){x.beginPath();x.ellipse(780,270,430-i*34,185-i*22,-.38,.2,5.4);x.stroke();}x.restore();}
- const base=img?(dayMode?500:isStrengthPost?600:template==='stats'?650:800):dayMode?500:isStrengthPost?600:700;
+ const base=dayMode?500:isStrengthPost?600:620;
  x.fillStyle=dark;x.fillRect(0,base,1080,1350-base);x.fillStyle=orange;x.fillRect(76,base+48,92,8);
  x.font='700 25px Arial';x.fillStyle=off;x.fillText('RUNNING',76,base+105);x.fillStyle=orange;x.fillText('MATTES',225,base+105);
  x.font='italic 800 65px Arial';x.fillStyle=off;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+190;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
@@ -962,7 +962,7 @@ async function rmArtwork(){
   if(activities.length>maxRows){x.fillStyle='#aeb7bc';x.font='400 17px Arial';x.fillText('+ '+(activities.length-maxRows)+' weitere Einheiten',80,lower+maxRows*rowH);}
   lower+=Math.min(activities.length,5)*rowH+30;
  }
- if(caption){x.fillStyle=off;x.font='400 22px Arial';const words=caption.split(/\s+/);let line='',yy=Math.min(lower+5,1180);for(const word of words){const test=line?line+' '+word:word;if(x.measureText(test).width>900){x.fillText(line,78,yy);yy+=31;line=word;}else line=test;}if(line)x.fillText(line,78,yy);}
+ if(caption){x.fillStyle=off;x.font='400 20px Arial';const words=caption.split(/\s+/);let line='',yy=Math.min(lower+8,1160),lines=0;for(const word of words){const test=line?line+' '+word:word;if(x.measureText(test).width>900){if(line&&yy<=1210&&lines<3){x.fillText(line,78,yy);yy+=28;lines++;}line=word;}else line=test;}if(line&&yy<=1210&&lines<3)x.fillText(line,78,yy);}
  x.fillStyle=orange;x.font='800 29px Arial';x.fillText(tag||'ENDLESS PROGRESS.',78,1270);x.fillStyle='#9ca5aa';x.font='600 17px Arial';x.fillText('ONE MORE.',78,1310);
  return {data:c.toDataURL('image/jpeg',.82),title,createdAt:new Date().toISOString(),mode:dayMode?'day':'single',activityIds:activities.map(v=>v.id),activityCount:activities.length,day:dayMode?($('#rm-date').value||rmToday()):day};
 }
