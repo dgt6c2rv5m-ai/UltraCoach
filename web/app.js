@@ -957,8 +957,8 @@ async function rmArtwork(){
  let lower=top+(stats.length>2?212:stats.length?105:10);
  if(dayMode){
   x.fillStyle=orange;x.font='700 19px Arial';x.fillText('DEINE EINHEITEN',78,lower+22);lower+=52;
-  const maxRows=Math.min(activities.length,5),rowH=activities.length>4?65:72;
-  activities.slice(0,maxRows).forEach((v,i)=>{const time=new Date(v.started_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'}),yRow=lower+i*rowH;const detail=[rmDistance(v),rmDuration(v.duration_seconds)].filter(Boolean).join(' · ');const strength=strengthDetails.get(v.id);x.fillStyle=off;x.font='600 22px Arial';x.fillText(time+'  '+activityName(v.activity_type),80,yRow);x.fillStyle='#aeb7bc';x.font='400 18px Arial';if(detail)x.fillText(detail,600,yRow);if(strength){const summary=[strength.focus,strength.exerciseCount+' Übungen',strength.setCount+' Sätze',strength.repetitions==null?'':strength.repetitions+' Wdh.'].filter(Boolean).join(' · ');x.fillStyle=orange;x.font='600 17px Arial';x.fillText(summary,80,yRow+24);}});
+  const maxRows=Math.min(activities.length,5),rowH=activities.length>4?55:64;
+  activities.slice(0,maxRows).forEach((v,i)=>{const time=new Date(v.started_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'}),yRow=lower+i*rowH;const detail=[rmDistance(v),rmDuration(v.duration_seconds)].filter(Boolean).join(' · ');const strength=strengthDetails.get(v.id);x.fillStyle=off;x.font='600 22px Arial';x.fillText(time+'  '+activityName(v.activity_type),80,yRow);x.fillStyle='#aeb7bc';x.font='400 18px Arial';if(detail)x.fillText(detail,600,yRow);if(strength){const summary=[strength.focus,strength.exerciseCount+' Übungen',strength.setCount+' Sätze',strength.repetitions==null?'':strength.repetitions+' Wdh.'].filter(Boolean).join(' · ');x.fillStyle=orange;x.font='600 17px Arial';x.fillText(summary,80,yRow+21);}});
   if(activities.length>maxRows){x.fillStyle='#aeb7bc';x.font='400 17px Arial';x.fillText('+ '+(activities.length-maxRows)+' weitere Einheiten',80,lower+maxRows*rowH);}
   lower+=Math.min(activities.length,5)*rowH+30;
  }
