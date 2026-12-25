@@ -333,7 +333,7 @@ function activityName(type){
 function renderActivities(){
  const box=$('#activity-list');if(!box)return;
  const filter=$('#activity-filter')?.value||'all';
- const rows=activityData.filter(a=>filter==='all'||activityCategory(a.activity_type)===filter);
+ const rows=activityData.filter(a=>filter==='all'||activityCategory(a.activity_type)===filter).slice(0,100);
  if(!rows.length){box.innerHTML='<div class="activity-empty">Für diesen Filter sind keine Aktivitäten vorhanden.</div>';return;}
  box.innerHTML=rows.map(a=>{
   const type=activityName(a.activity_type),date=new Date(a.started_at);
