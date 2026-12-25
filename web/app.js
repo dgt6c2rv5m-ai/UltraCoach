@@ -910,7 +910,7 @@ async function rmLoadStrengthDetails(activities){
  if(error){console.warn('RunningMattes: Kraftdetails konnten nicht geladen werden',error);return result;}
  const workoutIds=(workouts||[]).map(w=>w.id);
  if(!workoutIds.length)return result;
- const {data:sets,setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number,repetitions').in('workout_id',workoutIds).order('set_number');
+ const {data:sets,error:setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number,repetitions').in('workout_id',workoutIds).order('set_number');
  if(setError){console.warn('RunningMattes: Kraftsätze konnten nicht geladen werden',setError);return result;}
  const workoutActivity=new Map((workouts||[]).map(w=>[w.id,w.activity_id]));
  const grouped=new Map();
@@ -952,7 +952,7 @@ async function rmArtwork(){
   const hrs=activities.filter(v=>Number(v.avg_hr)>0),hrWeight=hrs.reduce((n,v)=>n+Number(v.duration_seconds||1),0);
   const avgHr=hrWeight?Math.round(hrs.reduce((n,v)=>n+Number(v.avg_hr)*Number(v.duration_seconds||1),0)/hrWeight):0;
   if(distance)stats.push([rmDistance({distance_m:distance}),'GESAMTDISTANZ']);if(duration)stats.push([rmDuration(duration),'GESAMTDAUER']);if(avgHr)stats.push([avgHr+' bpm','Ø PULS']);if(elevation)stats.push([Math.round(elevation)+' m','HÖHENMETER']);
- }else{if(a.distance_m>0)stats.push([rmDistance(a),'DISTANZ']);if(a.duration_seconds>0)stats.push([rmDuration(a.duration_seconds),'DAUER']);if(a.avg_hr>0)stats.push([Math.round(a.avg_hr)+' bpm','Ø PULS']);if(a.elevation_gain_m>0)stats.push([Math.round(a.elevation_gain_m)+' m','HÖHENMETER']);}
+ }else{if(a.distance_m>0)stats.push([rmDistance(a),'DISTANZ']);if(a.duration_seconds>0)stats.push([rmDuration(a.duration_seconds),'DAUER']);if(a.avg_hr>0)stats.push([Math.round(a.avg_hr)+' bpm','Ø PULS']);if(a.elevation_gain_m>0)stats.push([Math.round(a.elevation_gain_m)+' m','HÖHENMETER']);const strength=strengthDetails.get(a.id);if(strength){if(strength.focus)stats.push([strength.focus.toUpperCase(),'SCHWERPUNKT']);stats.push([String(strength.setCount),'SÄTZE']);if(strength.repetitions!=null)stats.push([String(strength.repetitions),'WIEDERHOLUNGEN']);stats.push([String(strength.exerciseCount),'ÜBUNGEN']);}}
  const top=y+55;rmDrawStats(x,stats,top,orange,off,gray);
  let lower=top+(stats.length>2?212:stats.length?105:10);
  if(dayMode){
