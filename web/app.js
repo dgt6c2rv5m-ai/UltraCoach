@@ -894,7 +894,7 @@ async function rmArtwork(){
  const base=img?(dayMode?520:template==='stats'?680:835):dayMode?510:700;
  x.fillStyle=dark;x.fillRect(0,base,1080,1350-base);x.fillStyle=orange;x.fillRect(76,base+48,92,8);
  x.font='700 25px Arial';x.fillStyle=off;x.fillText('RUNNING',76,base+105);x.fillStyle=orange;x.fillText('MATTES',225,base+105);
- x.font='italic 800 65px Arial';x.fillStyle=off;const titleLines=title.match(/.{1,25}(?:\\s|$)/g)||[title];let y=base+190;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
+ x.font='italic 800 65px Arial';x.fillStyle=off;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+190;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
  x.font='500 24px Arial';x.fillStyle='#b9c1c6';x.fillText(dateText+(dayMode?' · '+activities.length+' Einheiten':' · '+activityName(a.activity_type)),78,y+2);
  let stats=[];
@@ -915,7 +915,7 @@ async function rmArtwork(){
   if(activities.length>maxRows){x.fillStyle='#aeb7bc';x.font='400 17px Arial';x.fillText('+ '+(activities.length-maxRows)+' weitere Einheiten',80,lower+maxRows*rowH);}
   lower+=Math.min(activities.length,5)*rowH+30;
  }
- if(caption){x.fillStyle=off;x.font='400 22px Arial';const words=caption.split(/\\s+/);let line='',yy=Math.min(lower+5,1180);for(const word of words){const test=line?line+' '+word:word;if(x.measureText(test).width>900){x.fillText(line,78,yy);yy+=31;line=word;}else line=test;}if(line)x.fillText(line,78,yy);}
+ if(caption){x.fillStyle=off;x.font='400 22px Arial';const words=caption.split(/\s+/);let line='',yy=Math.min(lower+5,1180);for(const word of words){const test=line?line+' '+word:word;if(x.measureText(test).width>900){x.fillText(line,78,yy);yy+=31;line=word;}else line=test;}if(line)x.fillText(line,78,yy);}
  x.fillStyle=orange;x.font='800 29px Arial';x.fillText(tag||'ENDLESS PROGRESS.',78,1270);x.fillStyle='#9ca5aa';x.font='600 17px Arial';x.fillText('ONE MORE.',78,1310);
  return {data:c.toDataURL('image/jpeg',.82),title,createdAt:new Date().toISOString(),mode:dayMode?'day':'single',activityIds:activities.map(v=>v.id),activityCount:activities.length,day:dayMode?($('#rm-date').value||rmToday()):day};
 }
