@@ -882,10 +882,57 @@ function rmUpdateDaySummary(){const el=$('#rm-day-summary');if(!el)return;const 
 function rmFeed(){const el=$('#rm-feed-grid'),posts=rmReadPosts();if(!el)return;$('#rm-post-count').textContent=posts.length+' Beiträge';$('#rm-clear-feed').hidden=!posts.length;if(!posts.length){el.innerHTML='<div class="rm-feed-empty">Dein Feed füllt sich, sobald du Beiträge erstellst.</div>';return;}el.innerHTML=posts.map((p,i)=>'<button type="button" class="rm-feed-tile" data-rm-post="'+i+'"><img src="'+p.data+'" alt=""><span>'+escapeHtml(p.title)+'</span></button>').join('');el.querySelectorAll('[data-rm-post]').forEach(b=>b.addEventListener('click',()=>{const p=posts[Number(b.dataset.rmPost)];rmLastImage=p.data;$('#rm-preview').src=p.data;$('#rm-preview').hidden=false;$('#rm-preview-placeholder').hidden=true;$('#rm-download').disabled=false;$('#rm-status').textContent='Gespeicherter Beitrag ausgewählt.';}));}
 function rmCover(ctx,img,w,h,mono){const scale=Math.max(w/img.width,h/img.height),sw=w/scale,sh=h/scale,sx=(img.width-sw)/2,sy=(img.height-sh)/2;ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();if(mono)ctx.filter='grayscale(1)';ctx.drawImage(img,sx,sy,sw,sh,0,0,w,h);ctx.filter='none';ctx.restore();}
 function rmDrawStats(ctx,stats,top,accent,off,gray){const cols=stats.length>2?2:1,w=(928-(cols-1)*24)/cols;stats.forEach((s,i)=>{const px=76+(i%cols)*(w+24),py=top+Math.floor(i/cols)*106;ctx.fillStyle=gray;ctx.beginPath();ctx.roundRect(px,py,w,86,13);ctx.fill();ctx.fillStyle=off;ctx.font='700 39px Arial';ctx.fillText(s[0],px+18,py+43);ctx.fillStyle=accent;ctx.font='700 16px Arial';ctx.fillText(s[1],px+18,py+68);});}
+function rmStrengthFocus(exercises){
+ const groups=new Set(),names=exercises.map(x=>String(x||'').toLowerCase());
+ for(const n of names){
+  if(/brust|chest|bench|bankdrück|flieg|push.?up|liegestütz/.test(n))groups.add('Brust');
+  if(/lat|rudern|row|rücken|hyperextension|kreuzheben|pull.?up|klimmzug/.test(n))groups.add('Rücken');
+  if(/schulter|shoulder|lateral raise|seitheben|overhead/.test(n))groups.add('Schultern');
+  if(/curl|bizeps|biceps/.test(n))groups.add('Bizeps');
+  if(/trizeps|triceps|pushdown/.test(n))groups.add('Trizeps');
+  if(/pallof|dead bug|bauch|core|plank|abdominal|russian twist/.test(n))groups.add('Rumpf');
+  if(/beinpresse|squat|kniebeuge|leg extension|ausfallschritt|bulgarian/.test(n))groups.add('Quadrizeps');
+  if(/hip thrust|glute|gesäß|bridge|bulgarian|ausfallschritt/.test(n))groups.add('Gesäß');
+  if(/rumänisch|romanian|leg curl|beinbeuger|hamstring/.test(n))groups.add('Beinbeuger');
+ }
+ const lower=['Quadrizeps','Gesäß','Beinbeuger'].some(x=>groups.has(x));
+ const upper=['Brust','Rücken','Schultern','Bizeps','Trizeps'].some(x=>groups.has(x));
+ if(lower&&upper)return 'Ganzkörper';
+ if(lower)return 'Unterkörper';
+ if(upper)return 'Oberkörper';
+ if(groups.has('Rumpf'))return 'Rumpf';
+ return '';
+}
+async function rmLoadStrengthDetails(activities){
+ const ids=activities.map(a=>a.id).filter(Boolean),result=new Map();
+ if(!ids.length||!supabase)return result;
+ const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id').in('activity_id',ids);
+ if(error){console.warn('RunningMattes: Kraftdetails konnten nicht geladen werden',error);return result;}
+ const workoutIds=(workouts||[]).map(w=>w.id);
+ if(!workoutIds.length)return result;
+ const {data:sets,setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number,repetitions').in('workout_id',workoutIds).order('set_number');
+ if(setError){console.warn('RunningMattes: Kraftsätze konnten nicht geladen werden',setError);return result;}
+ const workoutActivity=new Map((workouts||[]).map(w=>[w.id,w.activity_id]));
+ const grouped=new Map();
+ for(const set of sets||[]){
+  const activityId=workoutActivity.get(set.workout_id);
+  if(!activityId)continue;
+  if(!grouped.has(activityId))grouped.set(activityId,{exercises:new Set(),setCount:0,repetitions:0,hasRepetitions:false});
+  const item=grouped.get(activityId);item.exercises.add(set.exercise_name);
+  item.setCount++;
+  const reps=Number(set.repetitions);
+  if(Number.isFinite(reps)&&reps>0){item.repetitions+=reps;item.hasRepetitions=true;}
+ }
+ for(const [id,item] of grouped){
+  const exercises=[...item.exercises];
+  result.set(id,{exerciseCount:exercises.length,setCount:item.setCount,repetitions:item.hasRepetitions?item.repetitions:null,focus:rmStrengthFocus(exercises)});
+ }
+ return result;
+}
 async function rmArtwork(){
  const dayMode=$('#rm-mode').value==='day',activities=dayMode?rmActivitiesForDay():[rmSelected()].filter(Boolean);
  if(!activities.length)throw Error(dayMode?'Für den ausgewählten Tag gibt es keine Aktivitäten.':'Bitte wähle zuerst eine Aktivität aus.');
- const a=activities[0],template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
+ const a=activities[0],strengthDetails=dayMode?await rmLoadStrengthDetails(activities):await rmLoadStrengthDetails(activities),template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),dark='#25282B',orange=mono?'#d7d7d7':'#F47721',off='#F2F0EB',gray='#3B3E41';
  x.fillStyle=dark;x.fillRect(0,0,1080,1350);
  let img=null;if(rmPhotoData)img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Foto konnte nicht geladen werden.'));i.src=rmPhotoData;});
@@ -910,8 +957,8 @@ async function rmArtwork(){
  let lower=top+(stats.length>2?212:stats.length?105:10);
  if(dayMode){
   x.fillStyle=orange;x.font='700 19px Arial';x.fillText('DEINE EINHEITEN',78,lower+22);lower+=52;
-  const maxRows=Math.min(activities.length,5),rowH=activities.length>4?48:55;
-  activities.slice(0,maxRows).forEach((v,i)=>{const time=new Date(v.started_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'});const detail=[rmDistance(v),rmDuration(v.duration_seconds)].filter(Boolean).join(' · ');x.fillStyle=off;x.font='600 22px Arial';x.fillText(time+'  '+activityName(v.activity_type),80,lower+i*rowH);x.fillStyle='#aeb7bc';x.font='400 18px Arial';if(detail)x.fillText(detail,600,lower+i*rowH);});
+  const maxRows=Math.min(activities.length,5),rowH=activities.length>4?65:72;
+  activities.slice(0,maxRows).forEach((v,i)=>{const time=new Date(v.started_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'}),yRow=lower+i*rowH;const detail=[rmDistance(v),rmDuration(v.duration_seconds)].filter(Boolean).join(' · ');const strength=strengthDetails.get(v.id);x.fillStyle=off;x.font='600 22px Arial';x.fillText(time+'  '+activityName(v.activity_type),80,yRow);x.fillStyle='#aeb7bc';x.font='400 18px Arial';if(detail)x.fillText(detail,600,yRow);if(strength){const summary=[strength.focus,strength.exerciseCount+' Übungen',strength.setCount+' Sätze',strength.repetitions==null?'':strength.repetitions+' Wdh.'].filter(Boolean).join(' · ');x.fillStyle=orange;x.font='600 17px Arial';x.fillText(summary,80,yRow+24);}});
   if(activities.length>maxRows){x.fillStyle='#aeb7bc';x.font='400 17px Arial';x.fillText('+ '+(activities.length-maxRows)+' weitere Einheiten',80,lower+maxRows*rowH);}
   lower+=Math.min(activities.length,5)*rowH+30;
  }
