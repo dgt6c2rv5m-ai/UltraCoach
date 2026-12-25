@@ -932,13 +932,13 @@ async function rmLoadStrengthDetails(activities){
 async function rmArtwork(){
  const dayMode=$('#rm-mode').value==='day',activities=dayMode?rmActivitiesForDay():[rmSelected()].filter(Boolean);
  if(!activities.length)throw Error(dayMode?'Für den ausgewählten Tag gibt es keine Aktivitäten.':'Bitte wähle zuerst eine Aktivität aus.');
- const a=activities[0],strengthDetails=dayMode?await rmLoadStrengthDetails(activities):await rmLoadStrengthDetails(activities),template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
+ const a=activities[0],strengthDetails=await rmLoadStrengthDetails(activities),isStrengthPost=!dayMode&&strengthDetails.has(a.id),template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),dark='#25282B',orange=mono?'#d7d7d7':'#F47721',off='#F2F0EB',gray='#3B3E41';
  x.fillStyle=dark;x.fillRect(0,0,1080,1350);
  let img=null;if(rmPhotoData)img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Foto konnte nicht geladen werden.'));i.src=rmPhotoData;});
- if(img){rmCover(x,img,1080,dayMode?500:template==='stats'?650:800,mono);const g=x.createLinearGradient(0,250,0,700);g.addColorStop(0,'rgba(37,40,43,0)');g.addColorStop(1,dark);x.fillStyle=g;x.fillRect(0,220,1080,500);}
+ if(img){const photoHeight=dayMode?500:isStrengthPost?600:template==='stats'?650:800;rmCover(x,img,1080,photoHeight,mono);const g=x.createLinearGradient(0,Math.max(180,photoHeight-260),0,photoHeight);g.addColorStop(0,'rgba(37,40,43,0)');g.addColorStop(1,dark);x.fillStyle=g;x.fillRect(0,Math.max(180,photoHeight-260),1080,photoHeight-Math.max(180,photoHeight-260));}
  else{x.fillStyle=gray;x.fillRect(0,0,1080,1350);x.save();x.strokeStyle=orange;x.lineWidth=7;x.globalAlpha=.7;for(let i=0;i<5;i++){x.beginPath();x.ellipse(780,270,430-i*34,185-i*22,-.38,.2,5.4);x.stroke();}x.restore();}
- const base=img?(dayMode?520:template==='stats'?680:835):dayMode?510:700;
+ const base=img?(dayMode?500:isStrengthPost?600:template==='stats'?650:800):dayMode?500:isStrengthPost?600:700;
  x.fillStyle=dark;x.fillRect(0,base,1080,1350-base);x.fillStyle=orange;x.fillRect(76,base+48,92,8);
  x.font='700 25px Arial';x.fillStyle=off;x.fillText('RUNNING',76,base+105);x.fillStyle=orange;x.fillText('MATTES',225,base+105);
  x.font='italic 800 65px Arial';x.fillStyle=off;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+190;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
@@ -953,7 +953,7 @@ async function rmArtwork(){
   const avgHr=hrWeight?Math.round(hrs.reduce((n,v)=>n+Number(v.avg_hr)*Number(v.duration_seconds||1),0)/hrWeight):0;
   if(distance)stats.push([rmDistance({distance_m:distance}),'GESAMTDISTANZ']);if(duration)stats.push([rmDuration(duration),'GESAMTDAUER']);if(avgHr)stats.push([avgHr+' bpm','Ø PULS']);if(elevation)stats.push([Math.round(elevation)+' m','HÖHENMETER']);
  }else{if(a.distance_m>0)stats.push([rmDistance(a),'DISTANZ']);if(a.duration_seconds>0)stats.push([rmDuration(a.duration_seconds),'DAUER']);if(a.avg_hr>0)stats.push([Math.round(a.avg_hr)+' bpm','Ø PULS']);if(a.elevation_gain_m>0)stats.push([Math.round(a.elevation_gain_m)+' m','HÖHENMETER']);const strength=strengthDetails.get(a.id);if(strength){if(strength.focus)stats.push([strength.focus.toUpperCase(),'SCHWERPUNKT']);stats.push([String(strength.setCount),'SÄTZE']);if(strength.repetitions!=null)stats.push([String(strength.repetitions),'WIEDERHOLUNGEN']);stats.push([String(strength.exerciseCount),'ÜBUNGEN']);}}
- const top=y+55;rmDrawStats(x,stats,top,orange,off,gray);
+ const top=y+48;rmDrawStats(x,stats,top,orange,off,gray);
  let lower=top+(stats.length>2?212:stats.length?105:10);
  if(dayMode){
   x.fillStyle=orange;x.font='700 19px Arial';x.fillText('DEINE EINHEITEN',78,lower+22);lower+=52;
