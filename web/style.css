@@ -325,3 +325,6 @@
 
 .rm-day-wrap[hidden],#rm-day-wrap[hidden],#rm-single-wrap[hidden]{display:none}
 #rm-day-summary{margin:4px 0 12px}
+
+/* RunningMattes optional artwork controls */
+.rm-options{display:grid;gap:8px;margin:12px 0 16px}.rm-options label{display:flex;align-items:center;gap:10px;margin:0;color:var(--text);font-size:13px}.rm-options input[type=checkbox]{display:inline-block;width:18px;height:18px;margin:0;accent-color:#F47721;flex:0 0 auto}
