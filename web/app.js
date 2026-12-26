@@ -874,6 +874,16 @@ function rmDuration(s){s=Number(s||0);const h=Math.floor(s/3600),m=Math.round(s%
 function rmLocalDay(value){const d=new Date(value);return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
 function rmToday(){return rmLocalDay(Date.now());}
 function rmDateLabel(day){const [y,m,d]=day.split('-').map(Number);return new Date(Date.UTC(y,m-1,d,12)).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'});}
+
+async function rmFetchStravaTrack(activity){
+ if(!session?.access_token||!cfg.apiBaseUrl)return null;
+ if(!activity||!activity.started_at)return null;
+ try{const params=new URLSearchParams({started_at:activity.started_at,distance_m:String(activity.distance_m||0),activity_type:String(activity.activity_type||"")});
+  const response=await fetch(cfg.apiBaseUrl+"/api/v1/strava/track?"+params,{headers:{Authorization:"Bearer "+session.access_token}});
+  if(!response.ok)return null;const data=await response.json();return data.available?data:null;
+ }catch(e){console.warn("RunningMattes: Strava-GPS-Track nicht verfügbar",e);return null;}
+}
+
 function populateRunningMattesActivities(){const el=$('#rm-activity');if(!el)return;const old=el.value;el.innerHTML=activityData.length?activityData.map((a,i)=>'<option value="'+i+'">'+escapeHtml(new Date(a.started_at).toLocaleDateString('de-DE')+' · '+activityName(a.activity_type)+(a.distance_m?' · '+rmDistance(a):''))+'</option>').join(''):'<option value="">Noch keine Aktivitäten verfügbar</option>';if(old&&Number(old)<activityData.length)el.value=old;rmUpdateDaySummary();}
 function rmSelected(){const i=Number($('#rm-activity')?.value);return Number.isInteger(i)?activityData[i]||null:null;}
 function rmActivitiesForDay(){const day=$('#rm-date')?.value||rmToday();return activityData.filter(a=>a.started_at&&rmLocalDay(a.started_at)===day).sort((a,b)=>new Date(a.started_at)-new Date(b.started_at));}
@@ -941,7 +951,7 @@ async function rmLoadStrengthDetails(activities){
 async function rmArtwork(){
  const dayMode=$('#rm-mode').value==='day',activities=dayMode?rmActivitiesForDay():[rmSelected()].filter(Boolean);
  if(!activities.length)throw Error(dayMode?'Für den ausgewählten Tag gibt es keine Aktivitäten.':'Bitte wähle zuerst eine Aktivität aus.');
- const a=activities[0],strengthDetails=await rmLoadStrengthDetails(activities),isStrengthPost=!dayMode&&strengthDetails.has(a.id),template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
+ const a=activities[0],trackEnabled=$('#rm-show-track').checked,trackData=trackEnabled&&!dayMode?await rmFetchStravaTrack(a):null,strengthDetails=await rmLoadStrengthDetails(activities),isStrengthPost=!dayMode&&strengthDetails.has(a.id),template=$('#rm-template').value,mono=template==='mono',title=$('#rm-title').value.trim()||(dayMode?'Mein Trainingstag':activityName(a.activity_type)),caption=$('#rm-caption').value.trim(),tag=$('#rm-tagline').value.trim();
  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),dark='#25282B',orange=mono?'#d7d7d7':'#F47721',off='#F2F0EB',gray='#3B3E41';
  x.fillStyle=dark;x.fillRect(0,0,1080,1350);
  let img=null;if(rmPhotoData)img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Foto konnte nicht geladen werden.'));i.src=rmPhotoData;});
@@ -958,8 +968,24 @@ async function rmArtwork(){
   const bg=x.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,'#3B3E41');bg.addColorStop(.55,'#25282B');bg.addColorStop(1,'#111315');x.fillStyle=bg;x.fillRect(0,0,1080,1350);
   x.save();x.strokeStyle=orange;x.lineWidth=7;x.globalAlpha=.58;for(let i=0;i<5;i++){x.beginPath();x.ellipse(780,330,430-i*34,185-i*22,-.38,.2,5.4);x.stroke();}x.restore();
  }
+
+ if(trackData?.points?.length){
+  const pts=trackData.points,lat=pts.map(p=>p[0]),lon=pts.map(p=>p[1]),minLat=Math.min(...lat),maxLat=Math.max(...lat),minLon=Math.min(...lon),maxLon=Math.max(...lon),pad=36,box={x:650,y:265,w:350,h:250};
+  const scale=Math.min((box.w-pad*2)/Math.max(maxLon-minLon,1e-7),(box.h-pad*2)/Math.max(maxLat-minLat,1e-7));
+  const cx=box.x+box.w/2,cy=box.y+box.h/2;
+  x.save();x.fillStyle='rgba(12,16,20,.48)';x.beginPath();x.roundRect(box.x,box.y,box.w,box.h,24);x.fill();
+  x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(242,240,235,.9)';x.lineWidth=13;x.beginPath();
+  pts.forEach((p,i)=>{const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+  x.strokeStyle=orange;x.lineWidth=7;x.beginPath();pts.forEach((p,i)=>{const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+  const first=pts[0],last=pts[pts.length-1];for(const [p,color] of [[first,'#F2F0EB'],[last,orange]]){const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;x.beginPath();x.arc(px,py,8,0,Math.PI*2);x.fillStyle=color;x.fill();}
+  x.fillStyle=off;x.font='800 16px Arial';x.fillText('GPS TRACK · STRAVA',box.x+18,box.y+25);x.restore();
+ }else if(trackEnabled&&!dayMode){
+  x.save();x.fillStyle='rgba(12,16,20,.65)';x.beginPath();x.roundRect(650,265,350,90,18);x.fill();x.fillStyle=off;x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',672,317);x.restore();
+ }
+
  const base=560;
- // RunningMattes brand lockup: full colour for colour templates, one-colour for mono.
+ // Optional RunningMattes brand lockup.
+ if($("#rm-show-logo").checked){
  x.save();x.shadowColor='rgba(0,0,0,.42)';x.shadowBlur=22;x.shadowOffsetY=3;
  const markX=88,markY=78,markW=210,markH=112;
  const trackPath=()=>{x.beginPath();x.moveTo(markX+markW*.04,markY+markH*.54);x.bezierCurveTo(markX+markW*.12,markY+markH*.08,markX+markW*.40,markY+markH*.10,markX+markW*.50,markY+markH*.50);x.bezierCurveTo(markX+markW*.61,markY+markH*.92,markX+markW*.88,markY+markH*.90,markX+markW*.96,markY+markH*.48);x.bezierCurveTo(markX+markW*1.04,markY+markH*.08,markX+markW*.70,markY+markH*.06,markX+markW*.50,markY+markH*.50);x.bezierCurveTo(markX+markW*.30,markY+markH*.94,markX-markW*.04,markY+markH*.94,markX+markW*.04,markY+markH*.54);};
@@ -967,6 +993,7 @@ async function rmArtwork(){
  x.textBaseline='alphabetic';x.font='italic 900 68px Arial';const runW=x.measureText('Running').width;x.fillStyle=off;x.fillText('Running',330,119);x.fillStyle=mono?off:orange;x.fillText('Mattes',330+runW-3,119);
  x.fillStyle=off;x.font='800 24px Arial';x.letterSpacing='5px';x.fillText('ENDLESS PROGRESS.',333,166);x.letterSpacing='0px';
  x.restore();
+ }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
  x.font='500 24px Arial';x.fillStyle='#b9c1c6';x.fillText(dateText+(dayMode?' · '+activities.length+' Einheiten':' · '+activityName(a.activity_type)),78,y+2);
