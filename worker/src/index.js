@@ -45,10 +45,24 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
   await Promise.all(batch.map(async row=>{
    const checkedAt=new Date().toISOString();
    try{
-    const gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/gear/filterGear?activityId=${encodeURIComponent(row.source_activity_id)}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
-    if(!gearResponse.ok)throw new Error("Garmin Gear API HTTP "+gearResponse.status);
-    const payload=await gearResponse.json();
-    const gear=Array.isArray(payload)?payload:(Array.isArray(payload?.gearList)?payload.gearList:(Array.isArray(payload?.gear)?payload.gear:[]));
+    const activityId=encodeURIComponent(String(row.source_activity_id||"").trim());
+    if(!/^\\d+$/.test(activityId))throw new Error("Ungültige Garmin-Aktivitäts-ID");
+    // Prefer Garmin's current activity-gear v2 endpoint; retain legacy fallback.
+    let gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/activity/v2/${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json"}});
+    let payload=null;
+    if(gearResponse.ok){
+     payload=await gearResponse.json();
+    }else{
+     const v2Status=gearResponse.status;
+     const v2Detail=(await gearResponse.text().catch(()=>"")).slice(0,160);
+     gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/gear/filterGear?activityId=${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json"}});
+     if(!gearResponse.ok){
+      const detail=(await gearResponse.text().catch(()=>"")).slice(0,160);
+      throw new Error(`Garmin Gear API v2 HTTP ${v2Status}; legacy HTTP ${gearResponse.status}: ${detail||v2Detail}`);
+     }
+     payload=await gearResponse.json();
+    }
+    const gear=Array.isArray(payload)?payload:(Array.isArray(payload?.gearList)?payload.gearList:(Array.isArray(payload?.gear)?payload.gear:(Array.isArray(payload?.gears)?payload.gears:[])));
     const status=gear.length?"assigned":"missing";
     const raw={...(row.raw_data||{}),ultracoach_gear_check:{status,checked_at:checkedAt,gear_names:gear.map(x=>x?.displayName||x?.name).filter(Boolean)}};
     const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?id=eq.${row.id}&user_id=eq.${user.id}`,{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({raw_data:raw})});
