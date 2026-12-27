@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadGearWarnings();loadStrengthWorkouts();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -93,6 +93,10 @@ let dashboardMode='week';
 async function loadGearWarnings(){
  const box=$('#gear-warning'),list=$('#gear-warning-list');if(!box||!list||!supabase||!session)return;
  try{
+  // Check recent Garmin runs even when they were imported before the gear-warning feature existed.
+  const check=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/gear/check',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
+  const checkResult=await check.json();
+  if(!check.ok)throw new Error(checkResult.message||checkResult.error||('HTTP '+check.status));
   const {data,error}=await supabase.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
   if(error)throw error;
   const missing=(data||[]).filter(row=>/run/i.test(String(row.activity_type||''))&&row.raw_data?.ultracoach_gear_check?.status==='missing');
@@ -103,7 +107,11 @@ async function loadGearWarnings(){
    return '<li><strong>'+escapeHtml(name)+'</strong> · '+escapeHtml(date)+'</li>';
   }).join('');
   box.hidden=false;
- }catch(e){console.warn('Garmin gear warnings could not be loaded',e);}
+ }catch(e){
+  console.warn('Garmin gear warnings could not be loaded',e);
+  const message=box.querySelector('p');if(message)message.textContent='Die Schuhzuordnung konnte gerade nicht geprüft werden. Bitte synchronisiere Garmin erneut.';
+  box.hidden=false;
+ }
 }
 
 async function loadDashboard(mode=dashboardMode){
@@ -606,6 +614,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
    if(!health?.ok)throw new Error('Gesundheitsdaten: '+(health?.error||'Synchronisierung fehlgeschlagen'));
    if(status)status.textContent='Alle Garmin-Daten sind aktuell. '+(health.skipped?'Gesundheitsdaten waren bereits aktuell.':health.saved+' Gesundheitsdatenbereiche aktualisiert.');
    await Promise.all([loadDashboard(),loadActivities()]);
+   await loadGearWarnings();
    await loadCoachPlanStatus();
    return {ok:true,activities,health};
   }catch(e){
@@ -620,7 +629,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
 }
 $('#sync-all-garmin')?.addEventListener('click',async()=>{await syncAllGarmin({silent:false,forceHealth:true});});
 
-$('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();}catch{}});
+$('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();await loadGearWarnings();}catch{}});
 $('#garmin-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-import'),status=$('#garmin-status'),message=$('#garmin-message');
  if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}
@@ -638,6 +647,7 @@ $('#garmin-import')?.addEventListener('click',async()=>{
   status.textContent=done?'Import abgeschlossen':'Import pausiert';
   if(!done)message.textContent+=' Tippe erneut auf Importieren, um fortzufahren.';
   await Promise.all([loadActivities(),loadDashboard()]);
+  await loadGearWarnings();
  }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
  finally{button.disabled=false;button.textContent='Gesamte Garmin-Historie importieren';}
 });
@@ -853,7 +863,7 @@ $('#run-coach-analysis')?.addEventListener('click',async()=>{
  if(!cfg.apiBaseUrl){status.textContent='Worker-URL fehlt.';return;}
  button.disabled=true;button.textContent='Analyse läuft …';status.textContent='Garmin wird synchronisiert; danach werden deine Trainings- und Gesundheitsdaten ausgewertet.';output.textContent='';
  try{
-  const sync=await syncAllGarmin({silent:false});if(!sync?.ok)throw new Error(sync?.error||'Garmin-Synchronisierung fehlgeschlagen.');
+  const sync=await syncAllGarmin({silent:false,forceHealth:true});if(!sync?.ok)throw new Error(sync?.error||'Garmin-Synchronisierung fehlgeschlagen.');
   status.textContent='Synchronisierung abgeschlossen. Trainings- und Gesundheitsdaten werden ausgewertet.';
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/weekly',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
   const result=await response.json();
@@ -994,25 +1004,18 @@ async function rmArtwork(){
  }
 
  const base=690;
- // RunningMattes is rendered from the shared SVG master mark.
+ // Draw the complete shared SVG master lockup (symbol, wordmark and claim).
  if($("#rm-show-logo").checked){
-  const logoImage=await new Promise(resolve=>{
+  const logoUrl=new URL(mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg',import.meta.url).href;
+  const logoImage=await new Promise((resolve,reject)=>{
    const image=new Image();
    image.onload=()=>resolve(image);
-   image.onerror=()=>resolve(null);
-   image.src=mono?'./assets/runningmattes-infinity-track-mono.svg':'./assets/runningmattes-infinity-track.svg';
+   image.onerror=()=>reject(new Error('Das RunningMattes-Vektorlogo konnte nicht geladen werden: '+logoUrl));
+   image.src=logoUrl;
   });
-  if(logoImage){
-   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
-   x.drawImage(logoImage,78,66,226,120);
-   x.textBaseline='alphabetic';x.font='italic 900 68px Arial';
-   const runW=x.measureText('Running').width;
-   x.fillStyle=off;x.fillText('Running',330,119);
-   x.fillStyle=mono?off:orange;x.fillText('Mattes',330+runW-3,119);
-   x.fillStyle=off;x.font='800 24px Arial';x.letterSpacing='5px';
-   x.fillText('ENDLESS PROGRESS.',333,166);x.letterSpacing='0px';
-   x.restore();
-  }
+  x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
+  x.drawImage(logoImage,70,42,850,228);
+  x.restore();
  }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
