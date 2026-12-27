@@ -1,5 +1,5 @@
-const CACHE='ultracoach-shell-v21';
-const ASSETS=['./','./index.html','./style.css','./config.js','./manifest.webmanifest','./google-oauth-callback.html','./wellness-oauth-callback.html'];
+const CACHE='ultracoach-shell-v22';
+const ASSETS=['./','./index.html','./style.css','./config.js','./manifest.webmanifest','./assets/runningmattes-infinity-track.svg','./assets/runningmattes-infinity-track-mono.svg','./assets/runningmattes-logo.svg','./google-oauth-callback.html','./wellness-oauth-callback.html'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('ultracoach-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
