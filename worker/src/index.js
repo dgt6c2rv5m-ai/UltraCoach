@@ -31,14 +31,17 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
  const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
  const response=await fetch(`${env.SUPABASE_URL}/rest/v1/activities?select=id,source_activity_id,activity_type,started_at,raw_data&user_id=eq.${user.id}&source=eq.garmin&order=started_at.desc&limit=1000`,{headers});
  if(!response.ok)return {checked:0,attempted:0,missing:[],failed:[],warning:"gear_warning_read_failed"};
- const rows=await response.json(),newIds=new Set(newRunIds.map(String));
+ const rows=await response.json();
+ // Shoe assignment is checked only for the latest run of the current
+ // calendar day in the user's German local timezone. Older failed checks
+ // must never trigger a historical backlog of Garmin Gear API requests.
+ const todayBerlin=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const targets=rows.filter(row=>{
   if(!/run/i.test(String(row.activity_type||"")))return false;
-  const check=row.raw_data?.ultracoach_gear_check,status=check?.status,checkedAt=Date.parse(check?.checked_at||"");
-  const recent=Date.parse(row.started_at)>=Date.now()-30*24*60*60*1000;
-  const retryMissing=status==="missing"&&(!checkedAt||checkedAt<Date.now()-7*24*60*60*1000);
-  return newIds.has(String(row.source_activity_id))||(!status&&recent)||((status==="error"||status==="missing")&&recent);
- });
+  if(!row.started_at)return false;
+  const localDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(row.started_at));
+  return localDay===todayBerlin;
+ }).slice(0,1);
  const missing=[],failed=[];let checked=0;
  for(let offset=0;offset<targets.length;offset+=4){
   const batch=targets.slice(offset,offset+4);
