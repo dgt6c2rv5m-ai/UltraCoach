@@ -37,7 +37,7 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
   const check=row.raw_data?.ultracoach_gear_check,status=check?.status,checkedAt=Date.parse(check?.checked_at||"");
   const recent=Date.parse(row.started_at)>=Date.now()-30*24*60*60*1000;
   const retryMissing=status==="missing"&&(!checkedAt||checkedAt<Date.now()-7*24*60*60*1000);
-  return newIds.has(String(row.source_activity_id))||(!status&&recent)||status==="error"||retryMissing;
+  return newIds.has(String(row.source_activity_id))||(!status&&recent)||(status==="error"&&recent)||retryMissing;
  });
  const missing=[],failed=[];let checked=0;
  for(let offset=0;offset<targets.length;offset+=4){
