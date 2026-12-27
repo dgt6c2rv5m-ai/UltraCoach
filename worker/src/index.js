@@ -46,7 +46,7 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
    const checkedAt=new Date().toISOString();
    try{
     const activityId=encodeURIComponent(String(row.source_activity_id||"").trim());
-    if(!/^\\d+$/.test(activityId))throw new Error("Ungültige Garmin-Aktivitäts-ID");
+    if(!/^\d+$/.test(activityId))throw new Error("Ungültige Garmin-Aktivitäts-ID");
     // Prefer Garmin's current activity-gear v2 endpoint; retain legacy fallback.
     let gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/activity/v2/${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json"}});
     let payload=null;
