@@ -247,9 +247,14 @@ async function loadLoadRecovery(range=recoveryRange){
    if(error)throw error;
    activities=activities.concat(data||[]);if(!data||data.length<1000||offset>=10000)break;offset+=1000;
   }
-  const healthResult=await supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(32);
+  const [healthResult,sleepResult]=await Promise.all([
+   supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(64),
+   supabase.from('garmin_health_data').select('payload,fetched_at,period_start').eq('metric_type','sleep').order('fetched_at',{ascending:false}).limit(8)
+  ]);
   if(healthResult.error)throw healthResult.error;
+  if(sleepResult.error)throw sleepResult.error;
   const health=healthResult.data||[];
+  const sleepRows=sleepResult.data||[];
   const byType=type=>health.filter(x=>x.metric_type===type).flatMap(x=>{const p=recoveryObj(x.payload);return Array.isArray(p)?p:(p?.data&&Array.isArray(p.data)?p.data:[p]);}).filter(Boolean);
   const recent=activities.filter(x=>new Date(x.started_at)>=new Date(now.getTime()-7*86400000));
   const sum=(arr,key)=>arr.reduce((v,x)=>v+recoveryNum(x[key]),0);
@@ -284,7 +289,12 @@ async function loadLoadRecovery(range=recoveryRange){
   const bbTime=lastBattery?.[0]?fmtDateTime(lastBattery[0]):(battery.endTimestampLocal?fmtDateTime(battery.endTimestampLocal):'');
   recoveryText('#recovery-bb',bb!=null?String(bb):'–');
   recoveryText('#recovery-bb-sub',(bbTime||fmtDate(battery.date)||'keine Messung')+(battery.date?' · '+fmtDate(battery.date):''));
-  const sleeps=byType('sleep').flatMap(x=>Array.isArray(x)?x:(x.data&&Array.isArray(x.data)?x.data:[x])).filter(x=>recoveryNum(x.sleepTimeSeconds)>0).sort((a,b)=>recoveryNum(b.sleepEndTimestampLocal||b.sleepEndTimestampGMT||b.id)-recoveryNum(a.sleepEndTimestampLocal||a.sleepEndTimestampGMT||a.id));
+  // Read sleep independently from the general health-data window. Choose the most
+  // recently completed sleep by its actual GMT end time, not the Garmin calendar label.
+  const sleeps=sleepRows.flatMap(row=>{const p=recoveryObj(row.payload);return Array.isArray(p)?p:(p?.data&&Array.isArray(p.data)?p.data:[p]);})
+   .filter(x=>x&&recoveryNum(x.sleepTimeSeconds)>0)
+   .filter(x=>{const end=recoveryNum(x.sleepEndTimestampGMT??x.sleepEndTimestampLocal??x.id);return end>0&&end<=now.getTime()+5*60*1000;})
+   .sort((a,b)=>recoveryNum(b.sleepEndTimestampGMT??b.sleepEndTimestampLocal??b.id)-recoveryNum(a.sleepEndTimestampGMT??a.sleepEndTimestampLocal??a.id));
   const sleep=sleeps[0]||{};
   const sleepSeconds=recoveryNum(sleep.sleepTimeSeconds);
   // Garmin's Local timestamps are epoch values shifted by the UTC offset.
@@ -324,7 +334,7 @@ async function loadLoadRecovery(range=recoveryRange){
   if(hrv.status==='LOW'||(hrvValue!=null&&hrv.baseline?.lowUpper!=null&&hrvValue<hrv.baseline.lowUpper))interpretation='HRV liegt unter deinem Garmin-Basisbereich. Das ist ein Hinweis, zusammen mit Ruhepuls, Schlaf, subjektivem Gefühl und Schichtdienst zu prüfen – kein alleiniger Grund für eine Trainingsentscheidung.';
   else if(hrv.status==='BALANCED'&&hrvValue!=null&&latest.heartRate?.restingValue!=null)interpretation='Die zuletzt verfügbaren HRV-Werte liegen im Garmin-Basisbereich. Das ist ein positives Signal, ersetzt aber nicht die gemeinsame Betrachtung von Schlaf, Ruhepuls, Trainingslast und deinem Befinden.';
 recoveryText('#recovery-interpretation',interpretation);
-  const recentMetricDate=value=>{if(!value)return false;if(typeof value==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value)){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date());const age=(Date.parse(today+'T12:00:00Z')-Date.parse(value+'T12:00:00Z'))/86400000;return age>=-1&&age<=4;}const raw=typeof value==='number'&&value<1e12?value*1000:value;const stamp=new Date(raw).getTime();return Number.isFinite(stamp)&&Date.now()-stamp<4*86400000&&stamp<=Date.now()+3600000;};
+  const recentMetricDate=value=>{if(!value)return false;if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date());const age=(Date.parse(today+'T12:00:00Z')-Date.parse(value+'T12:00:00Z'))/86400000;return age>=-1&&age<=4;}const raw=typeof value==='number'&&value<1e12?value*1000:value;const stamp=new Date(raw).getTime();return Number.isFinite(stamp)&&Date.now()-stamp<4*86400000&&stamp<=Date.now()+3600000;};
   renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours,hrvFresh:recentMetricDate(hrv.calendarDate),rhrFresh:recentMetricDate(latest.calendarDate),sleepFresh:recentMetricDate(sleep.calendarDate||sleepEnd||sleepStart)});
  }catch(e){recoveryText('#recovery-data-status','Daten nicht geladen');recoveryText('#recovery-footnote','Dashboard konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler'));const card=$('#training-status-card');if(card){card.classList.remove('status-stable','status-watch');card.classList.add('status-neutral');recoveryText('#training-status-title','Trainingsstatus aktuell nicht verfügbar.');recoveryText('#training-status-badge','Datenfehler');recoveryText('#training-status-summary','Die aktuelle Datenauswertung ist fehlgeschlagen. Bitte aktualisiere die Garmin-Daten und lade die Übersicht erneut.');}}
 }
@@ -1015,15 +1025,19 @@ async function rmArtwork(){
  // Draw the complete shared SVG master lockup (symbol, wordmark and claim).
  if($("#rm-show-logo").checked){
   const logoUrl=new URL(mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg',import.meta.url).href;
-  const logoImage=await new Promise((resolve,reject)=>{
-   const image=new Image();
-   image.onload=()=>resolve(image);
-   image.onerror=()=>reject(new Error('Das RunningMattes-Vektorlogo konnte nicht geladen werden: '+logoUrl));
-   image.src=logoUrl;
-  });
-  x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
-  x.drawImage(logoImage,70,42,850,228);
-  x.restore();
+  const logoResponse=await fetch(logoUrl,{cache:'no-store'});
+  if(!logoResponse.ok)throw new Error('Das RunningMattes-Vektorlogo konnte nicht geladen werden (HTTP '+logoResponse.status+').');
+  const logoBlob=new Blob([await logoResponse.text()],{type:'image/svg+xml;charset=utf-8'});
+  const logoObjectUrl=URL.createObjectURL(logoBlob);
+  let logoImage;
+  try{
+   logoImage=new Image();
+   logoImage.src=logoObjectUrl;
+   await logoImage.decode();
+   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
+   x.drawImage(logoImage,70,42,850,228);
+   x.restore();
+  }finally{URL.revokeObjectURL(logoObjectUrl);}
  }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
