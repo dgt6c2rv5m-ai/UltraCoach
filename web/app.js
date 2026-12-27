@@ -735,10 +735,10 @@ async function loadLatestCoachAnalysis(){
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
   if(!result.found){renderOverviewRecommendation('');status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
   renderCoachReport(output,result);
-  renderOverviewRecommendation(result.analysis||'');
+  renderOverviewRecommendation(result.analysis||'',result);
   renderCalendarTrainingSchedule(result.training_schedule||[]);
-  const created=formatCoachDateTime(result.created_at);
-  status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert';
+  const created=formatCoachDateTime(result.created_at),healthUpdated=formatCoachDateTime(result.health_data_updated_at);
+  status.textContent='Letzte Analyse geladen · '+formatCoachDates(result.period_start)+' bis '+formatCoachDates(result.period_end)+(created?' · erstellt '+created:'')+' · gespeichert'+(result.analysis_outdated?' · neue Gesundheitsdaten seit '+healthUpdated+' – bitte neu berechnen':'');
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
 let currentTrainingSchedule=[];
@@ -835,15 +835,17 @@ function extractRecommendationSection(markdown){
  if(start<0)return '';
  return lines.slice(start,end).join('\n').trim();
 }
-function renderOverviewRecommendation(markdown){
+function renderOverviewRecommendation(markdown,freshness=null){
  const card=$('#next-recommendation');
  if(!card)return;
+ const stale=freshness?.analysis_outdated&&freshness?.health_data_updated_at;
+ const freshnessNote=stale?'<p class="notice notice-warning">Neue Garmin-Gesundheitsdaten seit '+escapeHtml(formatCoachDateTime(freshness.health_data_updated_at))+'. Diese Empfehlung stammt noch aus einer älteren Analyse. Bitte „Trainingsplan neu berechnen“ ausführen.</p>':'';
  const section=extractRecommendationSection(markdown);
  if(!section){
-  card.innerHTML='<p class="muted">In der letzten Analyse wurde kein eigener Abschnitt mit konkreten Empfehlungen gefunden. Erstelle eine neue Wochenanalyse.</p>';
+  card.innerHTML=freshnessNote+'<p class="muted">In der letzten Analyse wurde kein eigener Abschnitt mit konkreten Empfehlungen gefunden. Erstelle eine neue Wochenanalyse.</p>';
   return;
  }
- card.innerHTML='<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
+ card.innerHTML=freshnessNote+'<div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
  }
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
