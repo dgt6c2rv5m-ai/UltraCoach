@@ -998,8 +998,22 @@ async function rmArtwork(){
  if($("#rm-show-logo").checked){
  x.save();x.shadowColor='rgba(0,0,0,.42)';x.shadowBlur=22;x.shadowOffsetY=3;
  const markX=88,markY=78,markW=210,markH=112;
- const trackPath=()=>{x.beginPath();x.moveTo(markX+markW*.04,markY+markH*.54);x.bezierCurveTo(markX+markW*.12,markY+markH*.08,markX+markW*.40,markY+markH*.10,markX+markW*.50,markY+markH*.50);x.bezierCurveTo(markX+markW*.61,markY+markH*.92,markX+markW*.88,markY+markH*.90,markX+markW*.96,markY+markH*.48);x.bezierCurveTo(markX+markW*1.04,markY+markH*.08,markX+markW*.70,markY+markH*.06,markX+markW*.50,markY+markH*.50);x.bezierCurveTo(markX+markW*.30,markY+markH*.94,markX-markW*.04,markY+markH*.94,markX+markW*.04,markY+markH*.54);};
- x.lineCap='round';x.lineJoin='round';trackPath();x.strokeStyle=mono?off:orange;x.lineWidth=25;x.stroke();trackPath();x.strokeStyle=dark;x.lineWidth=15;x.stroke();trackPath();x.strokeStyle=off;x.lineWidth=7;x.stroke();
+ // The Infinity-Track mark: three distinct parallel running lanes,
+ // not a single infinity stroke with stacked outlines.
+ x.lineCap='round';x.lineJoin='round';
+ const laneColor=mono?off:orange;
+ [1,.84,.68].forEach((scale,i)=>{
+  x.beginPath();
+  const steps=180;
+  for(let n=0;n<=steps;n++){
+   const t=(n/steps)*Math.PI*2;
+   const px=markX+markW/2+(markW*.46*scale)*Math.sin(t);
+   const py=markY+markH/2+(markH*.39*scale)*Math.sin(2*t);
+   if(n===0)x.moveTo(px,py);else x.lineTo(px,py);
+  }
+  x.strokeStyle=laneColor;x.lineWidth=[8,7,6][i];x.globalAlpha=[1,.94,.88][i];x.stroke();
+ });
+ x.globalAlpha=1;
  x.textBaseline='alphabetic';x.font='italic 900 68px Arial';const runW=x.measureText('Running').width;x.fillStyle=off;x.fillText('Running',330,119);x.fillStyle=mono?off:orange;x.fillText('Mattes',330+runW-3,119);
  x.fillStyle=off;x.font='800 24px Arial';x.letterSpacing='5px';x.fillText('ENDLESS PROGRESS.',333,166);x.letterSpacing='0px';
  x.restore();
