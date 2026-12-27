@@ -51,14 +51,14 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
     const activityId=encodeURIComponent(String(row.source_activity_id||"").trim());
     if(!/^\d+$/.test(activityId))throw new Error("Ungültige Garmin-Aktivitäts-ID");
     // Prefer Garmin's current activity-gear v2 endpoint; retain legacy fallback.
-    let gearResponse=await fetch(`https://personal.connectapi.garmin.com/gear-service/activity/v2/${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json","DI-Backend":"connectapi.garmin.com"}});
+    let gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/activity/v2/${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json","DI-Backend":"connectapi.garmin.com"}});
     let payload=null;
     if(gearResponse.ok){
      payload=await gearResponse.json();
     }else{
      const v2Status=gearResponse.status;
      const v2Detail=(await gearResponse.text().catch(()=>"")).slice(0,160);
-     gearResponse=await fetch(`https://personal.connectapi.garmin.com/gear-service/gear/filterGear?activityId=${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json","DI-Backend":"connectapi.garmin.com"}});
+     gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/gear/filterGear?activityId=${activityId}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"application/json","DI-Backend":"connectapi.garmin.com"}});
      if(!gearResponse.ok){
       const detail=(await gearResponse.text().catch(()=>"")).slice(0,160);
       throw new Error(`Garmin Gear API v2 HTTP ${v2Status}; legacy HTTP ${gearResponse.status}: ${detail||v2Detail}`);
