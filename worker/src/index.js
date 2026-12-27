@@ -239,12 +239,13 @@ async function generateCoachAnalysis(user,token,env){
  }
  const [activities,health,notes,shifts,strengthWorkouts,strengthSets]=await Promise.all([
   readTable("activities",new URLSearchParams({select:"id,activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr,max_hr,avg_pace_seconds_per_km,calories",started_at:`gte.${startDate}T00:00:00Z`,order:"started_at.desc",limit:"700"})),
-  readTable("garmin_health_data",new URLSearchParams({select:"metric_type,period_start,period_end,payload",period_end:`gte.${new Date(now.getTime()-45*86400000).toISOString().slice(0,10)}`,order:"period_start.desc",limit:"32"})),
+  readTable("garmin_health_data",new URLSearchParams({select:"metric_type,period_start,period_end,payload,fetched_at",period_end:`gte.${new Date(now.getTime()-45*86400000).toISOString().slice(0,10)}`,order:"period_start.desc",limit:"32"})),
   readTable("training_notes",new URLSearchParams({select:"note_date,category,body",note_date:`gte.${new Date(now.getTime()-90*86400000).toISOString().slice(0,10)}`,order:"note_date.desc",limit:"100"})),
   readTable("shift_events",new URLSearchParams({select:"title,starts_at,ends_at,event_type",ends_at:`gte.${new Date(now.getTime()-14*86400000).toISOString()}`,order:"starts_at.asc",limit:"100"})),
   readTable("strength_workouts",new URLSearchParams({select:"id,activity_id,notes",order:"created_at.desc",limit:"300"})),
   readTable("strength_sets",new URLSearchParams({select:"workout_id,exercise_name,exercise_order,set_number,weight_kg,repetitions",order:"created_at.asc",limit:"3000"}))
  ]);
+ const healthDataUpdatedAt=health.reduce((latest,row)=>!latest||new Date(row.fetched_at||0)>new Date(latest)?row.fetched_at:latest,null);
  let calendarShiftEvents=[],calendarShiftWarning=null;
  try{
   const google=await getGoogleAccessToken(user,token,env);
@@ -287,7 +288,7 @@ Verteile die Trainingsreize über die Woche: Backyard-Spezifik/Back-to-back, ein
  const weekMap=new Map(weeks.map(x=>[x.week_start,x]));
  for(const a of safeActivities){const d=new Date(a.date);if(Number.isNaN(d.getTime()))continue;const key=monday(d).toISOString().slice(0,10),bucket=weekMap.get(key);if(!bucket)continue;bucket.sessions++;bucket.total_hours+=(a.duration_min||0)/60;bucket.elevation_m+=Number(a.elevation_m)||0;if(/run|running|trail_run|treadmill/i.test(String(a.type||"")))bucket.run_km+=Number(a.distance_km)||0;}
  const chartData=weeks.map(x=>({...x,run_km:Number(x.run_km.toFixed(1)),total_hours:Number(x.total_hours.toFixed(1)),elevation_m:Math.round(x.elevation_m)}));
- return json({analysis:answer,training_schedule:trainingSchedule,chart_data:chartData,saved:true,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol"},200);
+ return json({analysis:answer,training_schedule:trainingSchedule,chart_data:chartData,saved:true,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol",health_data_updated_at:healthDataUpdatedAt,analysis_outdated:false},200);
 }
 
 
