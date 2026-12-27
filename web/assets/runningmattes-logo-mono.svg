@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 300" role="img" aria-labelledby="title desc">
+<title id="title">RunningMattes – ENDLESS PROGRESS. (monochrom)</title><desc id="desc">Wort-Bild-Marke mit drei parallelen orangefarbenen Laufbahnen in einer asymmetrischen Endlosschleife.</desc>
+<g transform="translate(0 42) scale(.72)">
+<title id="title">RunningMattes Infinity-Track</title><desc id="desc">Drei parallele orange Laufbahnen formen eine asymmetrische Endlosschleife mit angedeuteter Überführung.</desc>
+<g fill="none" stroke="#F2F0EB" stroke-linecap="round" stroke-linejoin="round">
+ <path stroke-width="9" d="M174 94 C149 47 109 20 68 35 C23 52 19 119 62 146 C105 173 151 139 180 94 C210 47 250 20 291 35 C336 52 340 119 297 146 C254 173 208 139 180 94"/>
+ <path stroke-width="8" d="M174 94 C151 55 113 32 76 46 C39 61 34 111 69 133 C105 156 146 128 180 94 C214 55 247 32 284 46 C321 61 326 111 291 133 C255 156 214 128 180 94"/>
+ <path stroke-width="7" d="M174 94 C153 64 118 44 84 57 C54 69 49 105 77 122 C106 140 144 119 180 94 C207 64 242 44 276 57 C306 69 311 105 283 122 C254 140 216 119 180 94"/>
+</g>
+<path d="M174 94 C183 106 192 117 202 124" fill="none" stroke="#25282B" stroke-width="13" stroke-linecap="round"/>
+<path d="M174 94 C183 106 192 117 202 124" fill="none" stroke="#F2F0EB" stroke-width="7" stroke-linecap="round"/>
+</g>
+<text x="310" y="146" font-family="Arial, Helvetica, sans-serif" font-size="112" font-style="italic" font-weight="900" letter-spacing="-5"><tspan fill="#F2F0EB">Running</tspan><tspan fill="#F2F0EB">Mattes</tspan></text>
+<text x="317" y="214" fill="#F2F0EB" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="800" letter-spacing="9">ENDLESS PROGRESS.</text>
+</svg>
