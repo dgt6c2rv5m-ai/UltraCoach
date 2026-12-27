@@ -994,29 +994,25 @@ async function rmArtwork(){
  }
 
  const base=690;
- // Optional RunningMattes brand lockup.
+ // RunningMattes is rendered from the shared SVG master mark.
  if($("#rm-show-logo").checked){
- x.save();x.shadowColor='rgba(0,0,0,.42)';x.shadowBlur=22;x.shadowOffsetY=3;
- const markX=88,markY=78,markW=210,markH=112;
- // The Infinity-Track mark: three distinct parallel running lanes,
- // not a single infinity stroke with stacked outlines.
- x.lineCap='round';x.lineJoin='round';
- const laneColor=mono?off:orange;
- [1,.84,.68].forEach((scale,i)=>{
-  x.beginPath();
-  const steps=180;
-  for(let n=0;n<=steps;n++){
-   const t=(n/steps)*Math.PI*2;
-   const px=markX+markW/2+(markW*.46*scale)*Math.sin(t);
-   const py=markY+markH/2+(markH*.39*scale)*Math.sin(2*t);
-   if(n===0)x.moveTo(px,py);else x.lineTo(px,py);
+  const logoImage=await new Promise(resolve=>{
+   const image=new Image();
+   image.onload=()=>resolve(image);
+   image.onerror=()=>resolve(null);
+   image.src=mono?'./assets/runningmattes-infinity-track-mono.svg':'./assets/runningmattes-infinity-track.svg';
+  });
+  if(logoImage){
+   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
+   x.drawImage(logoImage,78,66,226,120);
+   x.textBaseline='alphabetic';x.font='italic 900 68px Arial';
+   const runW=x.measureText('Running').width;
+   x.fillStyle=off;x.fillText('Running',330,119);
+   x.fillStyle=mono?off:orange;x.fillText('Mattes',330+runW-3,119);
+   x.fillStyle=off;x.font='800 24px Arial';x.letterSpacing='5px';
+   x.fillText('ENDLESS PROGRESS.',333,166);x.letterSpacing='0px';
+   x.restore();
   }
-  x.strokeStyle=laneColor;x.lineWidth=[8,7,6][i];x.globalAlpha=[1,.94,.88][i];x.stroke();
- });
- x.globalAlpha=1;
- x.textBaseline='alphabetic';x.font='italic 900 68px Arial';const runW=x.measureText('Running').width;x.fillStyle=off;x.fillText('Running',330,119);x.fillStyle=mono?off:orange;x.fillText('Mattes',330+runW-3,119);
- x.fillStyle=off;x.font='800 24px Arial';x.letterSpacing='5px';x.fillText('ENDLESS PROGRESS.',333,166);x.letterSpacing='0px';
- x.restore();
  }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
