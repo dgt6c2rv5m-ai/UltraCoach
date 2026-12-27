@@ -96,16 +96,21 @@ async function loadGearWarnings(){
   // Check recent Garmin runs even when they were imported before the gear-warning feature existed.
   const check=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/gear/check',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
   const checkResult=await check.json();
-  if(!check.ok)throw new Error(checkResult.message||checkResult.error||('HTTP '+check.status));
   const {data,error}=await supabase.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
   if(error)throw error;
   const missing=(data||[]).filter(row=>/run/i.test(String(row.activity_type||''))&&row.raw_data?.ultracoach_gear_check?.status==='missing');
-  if(!missing.length){box.hidden=true;list.innerHTML='';return;}
+  const failed=Number(checkResult.failed_count)||0;
+  if(!check.ok&&failed===0)throw new Error(checkResult.message||checkResult.error||('HTTP '+check.status));
   list.innerHTML=missing.map(row=>{
    const date=new Date(row.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
    const name=row.raw_data?.activityName||'Laufeinheit';
    return '<li><strong>'+escapeHtml(name)+'</strong> · '+escapeHtml(date)+'</li>';
   }).join('');
+  if(failed){
+   const message=box.querySelector('p');if(message)message.textContent='Garmin-Schuhprüfung fehlgeschlagen: '+failed+' Aktivität(en) konnten nicht abgefragt werden. '+(checkResult.failed?.[0]?.reason||'Bitte später erneut synchronisieren.');
+   box.hidden=false;return;
+  }
+  if(!missing.length){box.hidden=true;list.innerHTML='';return;}
   box.hidden=false;
  }catch(e){
   console.warn('Garmin gear warnings could not be loaded',e);
@@ -224,7 +229,7 @@ function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeco
  let tone='status-neutral';
  if(concerns.length>=2||(concerns.length>=1&&signals.includes('Trainingszeit deutlich gestiegen'))){title='Heute lieber aufmerksam bleiben.';badge='Erholung beobachten';summary='Mehrere Erholungssignale sind auffällig. Plane keine zusätzliche Härte ein und bewerte Schlaf, Schichtdienst und dein subjektives Befinden mit.';tone='status-watch';}
  else if(concerns.length===1){title='Deine Erholung verdient etwas Aufmerksamkeit.';badge='Im Blick behalten';summary='Ein einzelner Wert weicht ab. Das ist noch kein Krankheits- oder Überlastungsnachweis. Halte die Belastung kontrolliert und prüfe, ob weitere Signale dazukommen.';tone='status-watch';}
- else if(hrvFresh&&sleepFresh&&hrv?.status==='BALANCED'&&sleepSeconds>=5.5*3600&&(!rhrFresh||rhrAvg==null||rhrPrevAvg==null||rhrAvg<rhrPrevAvg+5)){title='Deine Erholung wirkt insgesamt stabil.';badge='Überwiegend günstige Signale';summary='Deine HRV liegt im Garmin-Basisbereich und der Ruhepuls zeigt keinen deutlichen Anstieg. Die letzte Schlafdauer war mit knapp 6 Stunden allerdings eher kurz. Eine normale, kontrollierte Einheit ist vertretbar – einen harten Reiz würde ich daraus nicht automatisch ableiten.';tone='status-stable';}
+ else if(hrvFresh&&sleepFresh&&hrv?.status==='BALANCED'&&sleepSeconds>=5.5*3600&&(!rhrFresh||rhrAvg==null||rhrPrevAvg==null||rhrAvg<rhrPrevAvg+5)){const sleepH=Math.floor(sleepSeconds/3600),sleepM=Math.round((sleepSeconds%3600)/60),sleepLabel=sleepH+' h '+String(sleepM).padStart(2,'0')+' min';title='Deine Erholung wirkt insgesamt stabil.';badge='Überwiegend günstige Signale';summary='Deine HRV liegt im Garmin-Basisbereich und der Ruhepuls zeigt keinen deutlichen Anstieg. Die zuletzt erfasste Schlafphase dauerte '+sleepLabel+'. Eine normale, kontrollierte Einheit ist vertretbar – einen harten Reiz würde ich daraus nicht automatisch ableiten.';tone='status-stable';}
  const tags=[...signals,...concerns];if(!tags.length)tags.push('Erholungsdaten noch unvollständig');if(recentHours!=null)tags.push('Trainingszeit 7 Tage: '+recentHours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h');
  $('#training-status-title').textContent=title;$('#training-status-badge').textContent=badge;$('#training-status-summary').textContent=summary;$('#training-status-signals').innerHTML=tags.map(x=>'<span>'+escapeHtml(x)+'</span>').join('');
  card.classList.remove('status-stable','status-watch','status-neutral');card.classList.add(tone);
@@ -574,7 +579,7 @@ async function syncRecentGarmin({silent=false,skipStrava=false}={}){
    if(!done)throw new Error('Synchronisierung benötigt weitere Abschnitte. Bitte erneut versuchen.');
    if(status)status.textContent='Synchronisiert';
    if(message)message.textContent=total?total+' Garmin-Aktivitäten im Überlappungszeitraum geprüft/aktualisiert.':'Keine neuen Garmin-Aktivitäten gefunden.';
-   await Promise.all([loadActivities(),loadDashboard(),loadGearWarnings()]);
+   await Promise.all([loadActivities(),loadDashboard(),loadLoadRecovery(),loadGearWarnings()]);
    const strava=skipStrava?null:await syncStravaActivities({silent:true});
    return {ok:true,total,strava};
   }catch(e){if(status)status.textContent='Synchronisierung fehlgeschlagen';if(message)message.textContent=e.message||'Unbekannter Fehler';if(!silent)throw e;return {ok:false,error:e.message||'Unbekannter Fehler'};}
@@ -594,6 +599,7 @@ async function syncRecentGarminHealth({force=false,silent=false}={}){
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
   if(status)status.textContent=result.skipped?'Aktuell':'Synchronisiert';
   if(message)message.textContent=result.skipped?'Zuletzt aktualisiert: '+new Date(result.lastSynced).toLocaleString('de-DE'):(result.saved+' Gesundheitsdatenbereiche aktualisiert · '+result.fromDate+' bis '+result.toDate+'.');
+  await loadLoadRecovery();
   return {ok:true,...result};
  }catch(e){
   if(status)status.textContent='Synchronisierung fehlgeschlagen';
@@ -613,7 +619,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
    const health=await syncRecentGarminHealth({force:forceHealth,silent});
    if(!health?.ok)throw new Error('Gesundheitsdaten: '+(health?.error||'Synchronisierung fehlgeschlagen'));
    if(status)status.textContent='Alle Garmin-Daten sind aktuell. '+(health.skipped?'Gesundheitsdaten waren bereits aktuell.':health.saved+' Gesundheitsdatenbereiche aktualisiert.');
-   await Promise.all([loadDashboard(),loadActivities()]);
+   await Promise.all([loadDashboard(),loadActivities(),loadLoadRecovery()]);
    await loadGearWarnings();
    await loadCoachPlanStatus();
    return {ok:true,activities,health};
