@@ -1031,20 +1031,15 @@ async function rmArtwork(){
  const base=690;
  // Draw the complete shared SVG master lockup (symbol, wordmark and claim).
  if($("#rm-show-logo").checked){
-  const logoUrl=new URL(mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg',import.meta.url).href;
-  const logoResponse=await fetch(logoUrl,{cache:'no-store'});
-  if(!logoResponse.ok)throw new Error('Das RunningMattes-Vektorlogo konnte nicht geladen werden (HTTP '+logoResponse.status+').');
-  const logoBlob=new Blob([await logoResponse.text()],{type:'image/svg+xml;charset=utf-8'});
-  const logoObjectUrl=URL.createObjectURL(logoBlob);
-  let logoImage;
-  try{
-   logoImage=new Image();
-   logoImage.src=logoObjectUrl;
-   await logoImage.decode();
-   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
-   x.drawImage(logoImage,70,42,850,228);
-   x.restore();
-  }finally{URL.revokeObjectURL(logoObjectUrl);}
+  const logoPath=mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg';
+  const logoUrl=new URL(logoPath+'?v=20261227-vector-master',import.meta.url).href;
+  const logoImage=new Image();
+  logoImage.decoding='sync';
+  logoImage.src=logoUrl;
+  try{await logoImage.decode();}catch{throw new Error('Das originale RunningMattes-SVG konnte nicht geladen werden: '+logoPath);}
+  x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
+  x.drawImage(logoImage,70,42,850,228);
+  x.restore();
  }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
  const day=rmLocalDay(a.started_at),dateText=dayMode?rmDateLabel($('#rm-date').value||rmToday()):new Date(a.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
