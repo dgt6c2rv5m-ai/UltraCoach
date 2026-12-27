@@ -37,7 +37,7 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
   const check=row.raw_data?.ultracoach_gear_check,status=check?.status,checkedAt=Date.parse(check?.checked_at||"");
   const recent=Date.parse(row.started_at)>=Date.now()-30*24*60*60*1000;
   const retryMissing=status==="missing"&&(!checkedAt||checkedAt<Date.now()-7*24*60*60*1000);
-  return newIds.has(String(row.source_activity_id))||(!status&&recent)||(status==="error"&&recent)||retryMissing;
+  return newIds.has(String(row.source_activity_id))||(!status&&recent)||((status==="error"||status==="missing")&&recent);
  });
  const missing=[],failed=[];let checked=0;
  for(let offset=0;offset<targets.length;offset+=4){
@@ -45,7 +45,7 @@ async function checkGarminRunGear(user,token,env,bearer,newRunIds=[]){
   await Promise.all(batch.map(async row=>{
    const checkedAt=new Date().toISOString();
    try{
-    const gearResponse=await fetch(`https://personal.connectapi.garmin.com/gear-service/gear/filterGear?activityId=${encodeURIComponent(row.source_activity_id)}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
+    const gearResponse=await fetch(`https://connectapi.garmin.com/gear-service/gear/filterGear?activityId=${encodeURIComponent(row.source_activity_id)}`,{headers:{Authorization:`Bearer ${bearer}`,Accept:"*/*"}});
     if(!gearResponse.ok)throw new Error("Garmin Gear API HTTP "+gearResponse.status);
     const payload=await gearResponse.json();
     const gear=Array.isArray(payload)?payload:(Array.isArray(payload?.gearList)?payload.gearList:(Array.isArray(payload?.gear)?payload.gear:[]));
