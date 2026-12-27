@@ -223,13 +223,20 @@ function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeco
  else if(hrvFresh&&hrvAvg!=null&&hrvPrevAvg!=null&&hrvAvg<hrvPrevAvg*.9)concerns.push('HRV deutlich unter Vorperiode');
  else if(hrvFresh&&hrv?.status==='BALANCED')signals.push('HRV im Garmin-Basisbereich');
  if(rhrFresh&&rhrAvg!=null&&rhrPrevAvg!=null){if(rhrAvg>=rhrPrevAvg+5)concerns.push('Ruhepuls erhöht');else if(rhrAvg<=rhrPrevAvg+2)signals.push('Ruhepuls stabil');}
- if(sleepFresh&&sleepSeconds>0){if(sleepSeconds<5.5*3600)concerns.push('Letzte Schlafdauer kurz');else if(sleepSeconds>=6.5*3600)signals.push('Letzte Schlafdauer ausreichend');}
+ let sleepLabel='';
+ if(sleepFresh&&sleepSeconds>0){
+  const sleepH=Math.floor(sleepSeconds/3600),sleepM=Math.round((sleepSeconds%3600)/60);
+  sleepLabel=sleepH+' h '+String(sleepM).padStart(2,'0')+' min';
+  if(sleepSeconds<5.5*3600)concerns.push('Schlaf: '+sleepLabel+' (kurz)');
+  else signals.push('Schlaf: '+sleepLabel);
+ }
  if(recentHours!=null&&previousHours!=null&&previousHours>0&&recentHours>previousHours*1.4)signals.push('Trainingszeit deutlich gestiegen');
  let title='Deine Erholung ist noch nicht eindeutig einzuordnen.',badge='Datenlage offen',summary='Es liegen noch nicht genügend übereinstimmende Signale für eine klare Trainingsfreigabe oder Warnung vor. Orientiere dich zusätzlich an deinem Befinden und dem geplanten Wiedereinstieg.';
  let tone='status-neutral';
  if(concerns.length>=2||(concerns.length>=1&&signals.includes('Trainingszeit deutlich gestiegen'))){title='Heute lieber aufmerksam bleiben.';badge='Erholung beobachten';summary='Mehrere Erholungssignale sind auffällig. Plane keine zusätzliche Härte ein und bewerte Schlaf, Schichtdienst und dein subjektives Befinden mit.';tone='status-watch';}
  else if(concerns.length===1){title='Deine Erholung verdient etwas Aufmerksamkeit.';badge='Im Blick behalten';summary='Ein einzelner Wert weicht ab. Das ist noch kein Krankheits- oder Überlastungsnachweis. Halte die Belastung kontrolliert und prüfe, ob weitere Signale dazukommen.';tone='status-watch';}
- else if(hrvFresh&&sleepFresh&&hrv?.status==='BALANCED'&&sleepSeconds>=5.5*3600&&(!rhrFresh||rhrAvg==null||rhrPrevAvg==null||rhrAvg<rhrPrevAvg+5)){const sleepH=Math.floor(sleepSeconds/3600),sleepM=Math.round((sleepSeconds%3600)/60),sleepLabel=sleepH+' h '+String(sleepM).padStart(2,'0')+' min';title='Deine Erholung wirkt insgesamt stabil.';badge='Überwiegend günstige Signale';summary='Deine HRV liegt im Garmin-Basisbereich und der Ruhepuls zeigt keinen deutlichen Anstieg. Die zuletzt erfasste Schlafphase dauerte '+sleepLabel+'. Eine normale, kontrollierte Einheit ist vertretbar – einen harten Reiz würde ich daraus nicht automatisch ableiten.';tone='status-stable';}
+ else if(hrvFresh&&sleepFresh&&hrv?.status==='BALANCED'&&sleepSeconds>=5.5*3600&&(!rhrFresh||rhrAvg==null||rhrPrevAvg==null||rhrAvg<rhrPrevAvg+5)){title='Deine Erholung wirkt insgesamt stabil.';badge='Überwiegend günstige Signale';summary='Deine HRV liegt im Garmin-Basisbereich und der Ruhepuls zeigt keinen deutlichen Anstieg. Die zuletzt erfasste Schlafphase dauerte '+sleepLabel+'. Eine normale, kontrollierte Einheit ist vertretbar – einen harten Reiz würde ich daraus nicht automatisch ableiten.';tone='status-stable';}
+ if(sleepLabel&&!summary.includes(sleepLabel))summary+=' Die letzte abgeschlossene Schlafphase dauerte '+sleepLabel+'.';
  const tags=[...signals,...concerns];if(!tags.length)tags.push('Erholungsdaten noch unvollständig');if(recentHours!=null)tags.push('Trainingszeit 7 Tage: '+recentHours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h');
  $('#training-status-title').textContent=title;$('#training-status-badge').textContent=badge;$('#training-status-summary').textContent=summary;$('#training-status-signals').innerHTML=tags.map(x=>'<span>'+escapeHtml(x)+'</span>').join('');
  card.classList.remove('status-stable','status-watch','status-neutral');card.classList.add(tone);
