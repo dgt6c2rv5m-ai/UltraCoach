@@ -970,20 +970,30 @@ async function rmArtwork(){
  }
 
  if(trackData?.points?.length){
-  const pts=trackData.points,lat=pts.map(p=>p[0]),lon=pts.map(p=>p[1]),minLat=Math.min(...lat),maxLat=Math.max(...lat),minLon=Math.min(...lon),maxLon=Math.max(...lon),pad=36,box={x:650,y:265,w:350,h:250};
-  const scale=Math.min((box.w-pad*2)/Math.max(maxLon-minLon,1e-7),(box.h-pad*2)/Math.max(maxLat-minLat,1e-7));
-  const cx=box.x+box.w/2,cy=box.y+box.h/2;
-  x.save();x.fillStyle='rgba(12,16,20,.48)';x.beginPath();x.roundRect(box.x,box.y,box.w,box.h,24);x.fill();
-  x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(242,240,235,.9)';x.lineWidth=13;x.beginPath();
-  pts.forEach((p,i)=>{const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
-  x.strokeStyle=orange;x.lineWidth=7;x.beginPath();pts.forEach((p,i)=>{const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
-  const first=pts[0],last=pts[pts.length-1];for(const [p,color] of [[first,'#F2F0EB'],[last,orange]]){const px=cx+(p[1]-(minLon+maxLon)/2)*scale,py=cy-(p[0]-(minLat+maxLat)/2)*scale;x.beginPath();x.arc(px,py,8,0,Math.PI*2);x.fillStyle=color;x.fill();}
-  x.fillStyle=off;x.font='800 16px Arial';x.fillText('GPS TRACK · STRAVA',box.x+18,box.y+25);x.restore();
+  const pts=trackData.points,lat=pts.map(p=>p[0]),lon=pts.map(p=>p[1]),minLat=Math.min(...lat),maxLat=Math.max(...lat),minLon=Math.min(...lon),maxLon=Math.max(...lon);
+  const area={x:170,y:245,w:740,h:500},pad=54;
+  const cos=Math.cos(((minLat+maxLat)/2)*Math.PI/180);
+  const spanX=Math.max((maxLon-minLon)*cos,1e-7),spanY=Math.max(maxLat-minLat,1e-7);
+  const scale=Math.min((area.w-pad*2)/spanX,(area.h-pad*2)/spanY);
+  const usedW=spanX*scale,usedH=spanY*scale,cx=area.x+area.w/2,cy=area.y+area.h/2;
+  const project=p=>({x:cx+(((p[1]-(minLon+maxLon)/2)*cos)*scale),y:cy-((p[0]-(minLat+maxLat)/2)*scale)});
+  x.save();x.lineCap='round';x.lineJoin='round';
+  // A soft anthracite halo replaces the former white outline and card background.
+  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});
+  x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=30;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=34;x.shadowOffsetY=5;x.stroke();
+  x.shadowBlur=0;x.shadowOffsetY=0;
+  const edge=x.createLinearGradient(area.x,area.y,area.x+area.w,area.y+area.h);
+  edge.addColorStop(0,'rgba(37,40,43,.98)');edge.addColorStop(.5,'rgba(59,62,65,.82)');edge.addColorStop(1,'rgba(37,40,43,.98)');
+  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=edge;x.lineWidth=20;x.stroke();
+  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=orange;x.lineWidth=10;x.stroke();
+  const first=project(pts[0]),last=project(pts[pts.length-1]);
+  for(const [q,color] of [[first,off],[last,orange]]){x.beginPath();x.arc(q.x,q.y,10,0,Math.PI*2);x.fillStyle=color;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=18;x.fill();}
+  x.restore();
  }else if(trackEnabled&&!dayMode){
-  x.save();x.fillStyle='rgba(12,16,20,.65)';x.beginPath();x.roundRect(650,265,350,90,18);x.fill();x.fillStyle=off;x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',672,317);x.restore();
+  x.save();x.fillStyle='rgba(37,40,43,.78)';x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',78,760);x.restore();
  }
 
- const base=560;
+ const base=690;
  // Optional RunningMattes brand lockup.
  if($("#rm-show-logo").checked){
  x.save();x.shadowColor='rgba(0,0,0,.42)';x.shadowBlur=22;x.shadowOffsetY=3;
