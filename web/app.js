@@ -140,10 +140,10 @@ async function loadPerformanceDevelopment(){
  if(!paceEl||!supabase||!session)return;
  try{
   const since=new Date(Date.now()-183*86400000).toISOString();let rows=[],offset=0;
-  while(true){const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type').gte('started_at',since).order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;}
+  while(true){const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').gte('started_at',since).order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;}
   const runs=rows.filter(a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000&&Number(a.duration_seconds)>300&&Number(a.avg_hr)>0);
   const z2=runs.filter(a=>Number(a.avg_hr)<=151&&Number(a.avg_pace_seconds_per_km)>0);
-  const fmtP=s=>{if(!s)return'–';const m=Math.floor(s/60),sec=Math.round(s%60);return m+':'+String(sec).padStart(2,'0')+' min/km';};
+  const fmtP=s=>{if(!Number.isFinite(s)||s<=0)return'–';const n=Math.round(s),m=Math.floor(n/60),sec=n%60;return m+':'+String(sec).padStart(2,'0')+' min/km';};
   const avg=arr=>{const valid=arr.filter(a=>Number(a.distance_m)>0&&Number(a.duration_seconds)>0);const distance=valid.reduce((n,a)=>n+Number(a.distance_m),0),duration=valid.reduce((n,a)=>n+Number(a.duration_seconds),0);return distance>0?duration/(distance/1000):null;};
   const avgHr=arr=>{const valid=arr.filter(a=>Number(a.duration_seconds)>0);const duration=valid.reduce((n,a)=>n+Number(a.duration_seconds),0);return duration>0?valid.reduce((n,a)=>n+Number(a.avg_hr)*Number(a.duration_seconds),0)/duration:null;};
   const latest=z2.filter(a=>Date.parse(a.started_at)>=Date.now()-28*86400000),latestP=avg(latest),latestH=avgHr(latest);
@@ -151,14 +151,44 @@ async function loadPerformanceDevelopment(){
   const recent=runs.filter(a=>Date.parse(a.started_at)>=Date.now()-28*86400000),prior=runs.filter(a=>Date.parse(a.started_at)>=Date.now()-56*86400000&&Date.parse(a.started_at)<Date.now()-28*86400000);
   const recentKm=recent.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000,priorKm=prior.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000;
   volEl.textContent=recentKm.toFixed(1).replace('.',',')+' km';$('#perf-volume-sub').textContent='Vorperiode: '+priorKm.toFixed(1).replace('.',',')+' km'+(priorKm?' · '+(recentKm>=priorKm?'+':'')+((recentKm-priorKm)/priorKm*100).toFixed(0)+' %':'');
-  const months=new Map();for(const a of z2){const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));if(!months.has(key))months.set(key,[]);months.get(key).push(a);}
-  const points=[...months.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,arr])=>({month,pace:avg(arr),hr:avgHr(arr),count:arr.length,km:arr.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000})).filter(p=>p.count>=2);
-  if(points.length<2){chart.innerHTML='<p class="muted">Für eine belastbare Kurve benötigen wir mindestens zwei Monate mit jeweils zwei Zone-2-Läufen. Vorhanden: '+points.length+' vergleichbare Monatswerte.</p>';}
-  else{const W=640,H=230,L=54,R=15,T=18,B=42,vals=points.map(p=>p.pace),min=Math.min(...vals),max=Math.max(...vals),range=Math.max(15,max-min),pts=points.map((p,i)=>({x:L+i*(W-L-R)/Math.max(1,points.length-1),y:T+(p.pace-min)/range*(H-T-B),p})),poly=pts.map(p=>p.x+','+p.y).join(' '),dots=pts.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#f47721"><title>'+p.p.month+': '+fmtP(p.p.pace)+' · '+Math.round(p.p.hr)+' bpm · '+p.p.count+' Läufe</title></circle>').join(''),labels=pts.map(p=>'<text x="'+p.x+'" y="'+(H-12)+'" text-anchor="middle" fill="#9aabba" font-size="11">'+p.p.month.slice(5)+'</text>').join('');chart.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Monatliche Zone-2-Pace"><polyline points="'+poly+'" fill="none" stroke="#f47721" stroke-width="3"/>'+dots+labels+'<text x="4" y="'+(T+8)+'" fill="#9aabba" font-size="11">'+fmtP(min)+'</text><text x="4" y="'+(H-B)+'" fill="#9aabba" font-size="11">'+fmtP(max)+'</text></svg><p class="muted">Distanzgewichtete Pace bei Ø HF ≤ 151 bpm; HF zeitgewichtet, mindestens zwei Läufe pro Monat.</p>';}
+  const coord=(a,k)=>{const v=Number(a.raw_data?.[k]);return Number.isFinite(v)?v:null;};
+  const distance=(lat1,lon1,lat2,lon2)=>{const rad=x=>x*Math.PI/180,R=6371000,dLat=rad(lat2-lat1),dLon=rad(lon2-lon1),h=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+  const routeData=runs.map(a=>({...a,slat:coord(a,'startLatitude'),slon:coord(a,'startLongitude'),elat:coord(a,'endLatitude'),elon:coord(a,'endLongitude'),pace:Number(a.duration_seconds)/(Number(a.distance_m)/1000),elev:Number(a.elevation_gain_m)})).filter(a=>[a.slat,a.slon,a.elat,a.elon,a.pace,a.elev].every(Number.isFinite)&&a.pace>0);
+  const sameRoute=(x,y)=>{
+   const start=distance(x.slat,x.slon,y.slat,y.slon),end=distance(x.elat,x.elon,y.elat,y.elon);
+   const distDiff=Math.abs(x.distance_m-y.distance_m)/Math.max(x.distance_m,y.distance_m);
+   const elevDiff=Math.abs(x.elev-y.elev),elevLimit=Math.max(35,Math.max(x.elev,y.elev)*.3);
+   return start<=350&&end<=350&&distDiff<=.15&&elevDiff<=elevLimit;
+  };
+  const comparisons=[];
+  for(const current of routeData){
+   const priorMatches=routeData.filter(old=>Date.parse(old.started_at)<Date.parse(current.started_at)&&Math.abs(Number(old.avg_hr)-Number(current.avg_hr))<=5&&sameRoute(current,old));
+   if(!priorMatches.length)continue;
+   priorMatches.sort((x,y)=>{
+    const hrX=Math.abs(Number(x.avg_hr)-Number(current.avg_hr)),hrY=Math.abs(Number(y.avg_hr)-Number(current.avg_hr));
+    if(hrX!==hrY)return hrX-hrY;
+    return Date.parse(y.started_at)-Date.parse(x.started_at);
+   });
+   const previous=priorMatches[0],delta=current.pace-previous.pace;
+   comparisons.push({current,previous,delta,hrDelta:Number(current.avg_hr)-Number(previous.avg_hr)});
+  }
+  comparisons.sort((x,y)=>Date.parse(x.current.started_at)-Date.parse(y.current.started_at));
+  const recentComparisons=comparisons.slice(-12).reverse();
+  if(!recentComparisons.length){
+   chart.innerHTML='<p class="muted">Noch keine zwei Läufe auf vergleichbarer Strecke mit nahezu gleichem Durchschnittspuls (±5 bpm). Sobald sich eine Strecke wiederholt, erscheint hier der direkte Vergleich.</p>';
+  }else{
+   chart.innerHTML=recentComparisons.map(c=>{
+    const date=new Date(c.current.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'});
+    const route=(c.current.raw_data?.locationName||'gleiche Start-/Zielpunkte')+' · '+(Number(c.current.distance_m)/1000).toFixed(1).replace('.',',')+' km';
+    const faster=c.delta< -1,slower=c.delta>1,deltaText=(faster?'−':slower?'+':'±')+fmtP(Math.abs(c.delta)).replace(' min/km','');
+    const status=faster?'schneller':slower?'langsamer':'praktisch gleich';
+    return '<div class="perf-route-row"><div><strong>'+escapeHtml(date)+' · '+escapeHtml(route)+'</strong><small>Ø HF '+c.current.avg_hr+' vs. '+c.previous.avg_hr+' bpm · vorher '+fmtP(c.previous.pace)+'</small></div><b class="'+(faster?'good':slower?'warn':'')+'">'+deltaText+'<small>'+status+'</small></b></div>';
+   }).join('');
+  }
   const volumeMonths=new Map();for(const a of runs){const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));volumeMonths.set(key,(volumeMonths.get(key)||0)+Number(a.distance_m||0)/1000);}
   const vm=[...volumeMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-6);
   volChart.innerHTML=vm.length?vm.map(([m,km])=>'<div class="perf-volume-row"><span>'+m+'</span><div><i style="width:'+Math.max(2,Math.min(100,km/Math.max(...vm.map(x=>x[1]),1)*100))+'%"></i></div><strong>'+km.toFixed(0)+' km</strong></div>').join(''):'<p class="muted">Keine Laufdaten im Zeitraum.</p>';
-  note.textContent='Berücksichtigt: '+runs.length+' Läufe insgesamt, davon '+z2.length+' Läufe mit Ø HF ≤ 151 bpm. Pace = Gesamtzeit / Gesamtdistanz (distanzgewichtet), Herzfrequenz zeitgewichtet. Streckenprofil, Temperatur, Untergrund und Schichtmüdigkeit werden noch nicht normalisiert.';
+  note.textContent='Vergleichsregeln: Start und Ziel jeweils höchstens 350 m entfernt, Distanz maximal 15 % Unterschied, Höhenmeter maximal 30 % bzw. mindestens 35 m Unterschied und Durchschnittspuls ±5 bpm. Pace aus Gesamtzeit / Distanz. '+comparisons.length+' passende Wiederholungsvergleiche aus '+routeData.length+' Läufen; gleiche Richtung wird vorausgesetzt. Wetter, Untergrund und Schichtmüdigkeit sind nicht normalisiert.';
  }catch(e){chart.innerHTML='<p class="muted">Leistungsentwicklung nicht verfügbar: '+escapeHtml(e.message||'Fehler')+'</p>';}
 }
 
