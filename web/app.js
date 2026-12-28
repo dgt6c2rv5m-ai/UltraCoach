@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -478,6 +478,36 @@ async function loadStrengthWorkouts(){
  }).join('');
 }
 
+let strengthProgressRows=[];
+function renderStrengthProgress(){
+ const select=$('#strength-progress-exercise'),summary=$('#strength-progress-summary'),chart=$('#strength-progress-chart'),history=$('#strength-progress-history');if(!select||!summary||!chart||!history)return;
+ const names=[...new Set(strengthProgressRows.map(r=>r.exercise_name))].sort((a,b)=>a.localeCompare(b,'de')),previous=select.value;
+ select.innerHTML=names.length?names.map(n=>'<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>').join(''):'<option value="">Noch keine Übungen vorhanden</option>';if(names.includes(previous))select.value=previous;
+ const name=select.value,rows=strengthProgressRows.filter(r=>r.exercise_name===name).sort((a,b)=>a.date-b.date);
+ if(!rows.length){summary.innerHTML='<p class="muted">Sobald du Krafttrainings mit Übungen und Sätzen gespeichert hast, erscheint hier dein Fortschritt.</p>';chart.innerHTML='';history.innerHTML='';return;}
+ const weighted=rows.some(r=>r.weighted),metric=weighted?'e1rm':'reps',valid=rows.filter(r=>metric==='e1rm'?r.e1rm>0:r.reps>0),last=valid.at(-1),prior=valid.length>1?valid.at(-2):null,fmt=n=>Number(n).toLocaleString('de-DE',{maximumFractionDigits:1});
+ let delta=prior?'<strong class="strength-progress-change">'+(last[metric]-prior[metric]>=0?'+':'')+fmt(last[metric]-prior[metric])+(metric==='e1rm'?' kg':' Wdh.')+' ('+(last[metric]-prior[metric]>=0?'+':'')+fmt((last[metric]-prior[metric])/prior[metric]*100)+' %)</strong><span class="muted">gegenüber der vorherigen Einheit</span>':'<span class="muted">Für einen Vergleich ist eine weitere Einheit nötig.</span>';
+ summary.innerHTML='<div class="strength-progress-kpis"><article><small>'+(weighted?'Geschätztes 1RM':'Wiederholungen')+' · zuletzt</small><strong>'+fmt(last[metric])+(metric==='e1rm'?' kg':'')+'</strong><span>'+last.dateLabel+'</span></article><article><small>Trainingsvolumen · zuletzt</small><strong>'+fmt(last.volume)+(last.weighted?' kg':' Wdh.')+'</strong><span>'+last.setCount+' Arbeitssätze</span></article></div><div class="strength-progress-delta">'+delta+'</div>';
+ if(valid.length<2)chart.innerHTML='<p class="muted">Für eine Verlaufskurve werden mindestens zwei vergleichbare Einheiten benötigt.</p>';
+ else{const vals=valid.slice(-12),min=Math.min(...vals.map(r=>r[metric])),max=Math.max(...vals.map(r=>r[metric])),range=Math.max(1,max-min),W=640,H=220,L=48,R=16,T=18,B=42,pts=vals.map((r,i)=>({x:L+i*(W-L-R)/Math.max(1,vals.length-1),y:T+(max-r[metric])/range*(H-T-B),r})),poly=pts.map(p=>p.x+','+p.y).join(' '),dots=pts.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#f47721"><title>'+p.r.dateLabel+': '+fmt(p.r[metric])+(metric==='e1rm'?' kg':' Wdh.')+'</title></circle>').join(''),labels=pts.map((p,i)=>i===0||i===pts.length-1||i===Math.floor(pts.length/2)?'<text x="'+p.x+'" y="'+(H-12)+'" text-anchor="middle" fill="#9aabba" font-size="11">'+p.r.shortDate+'</text>':'').join('');
+ chart.innerHTML='<h4>'+(weighted?'Geschätztes 1RM · kg':'Wiederholungen je Einheit')+'</h4><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Fortschrittsverlauf für '+escapeHtml(name)+'"><line x1="'+L+'" y1="'+T+'" x2="'+L+'" y2="'+(H-B)+'" stroke="#405266"/><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="#405266"/><polyline points="'+poly+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+dots+labels+'<text x="8" y="'+(T+8)+'" fill="#9aabba" font-size="11">'+fmt(max)+'</text><text x="8" y="'+(H-B)+'" fill="#9aabba" font-size="11">'+fmt(min)+'</text></svg><p class="muted">Letzte '+vals.length+' Einheiten · '+(weighted?'Epley-Schätzwert aus Sätzen mit höchstens 12 Wiederholungen.':'Gesamtwiederholungen je Einheit.')+'</p>';}
+ history.innerHTML='<h4>Letzte Einheiten</h4>'+rows.slice(-8).reverse().map(r=>'<div class="strength-progress-row"><span>'+r.dateLabel+'</span><strong>'+(r.e1rm?fmt(r.e1rm)+' kg e1RM':fmt(r.reps)+' Wdh.')+'</strong><small>'+fmt(r.volume)+(r.weighted?' kg':' Wdh.')+' · '+r.setCount+' Sätze</small></div>').join('');
+}
+async function loadStrengthProgress(){
+ const summary=$('#strength-progress-summary');if(!summary||!supabase||!session)return;summary.innerHTML='<p class="muted">Kraftfortschritt wird geladen …</p>';
+ try{const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id,created_at').order('created_at',{ascending:true}).limit(500);if(error)throw error;
+ if(!workouts?.length){strengthProgressRows=[];renderStrengthProgress();return;}
+ const ids=workouts.map(w=>w.id),activityIds=workouts.map(w=>w.activity_id).filter(Boolean);
+ const [{data:sets,error:setError},{data:activities,error:activityError}]=await Promise.all([supabase.from('strength_sets').select('workout_id,exercise_name,weight_kg,repetitions').in('workout_id',ids),supabase.from('activities').select('id,started_at').in('id',activityIds)]);
+ if(setError||activityError)throw setError||activityError;const activityMap=new Map((activities||[]).map(a=>[a.id,a])),dates=new Map(workouts.map(w=>[w.id,new Date(activityMap.get(w.activity_id)?.started_at||w.created_at)])),groups=new Map();
+ for(const s of sets||[]){const key=s.workout_id+'|'+String(s.exercise_name||'').trim();if(!groups.has(key))groups.set(key,{workout_id:s.workout_id,exercise_name:String(s.exercise_name||'').trim(),sets:[]});groups.get(key).sets.push(s);}
+ strengthProgressRows=[];for(const g of groups.values()){if(!g.exercise_name)continue;const date=dates.get(g.workout_id)||new Date(),weightedSets=g.sets.filter(s=>s.weight_kg!==null&&Number(s.weight_kg)>0&&Number(s.repetitions)>0),reps=g.sets.reduce((n,s)=>n+(Number(s.repetitions)||0),0),volume=g.sets.reduce((n,s)=>n+(s.weight_kg!==null&&Number(s.weight_kg)>0?Number(s.weight_kg)*Number(s.repetitions||0):Number(s.repetitions||0)),0),e1rm=weightedSets.filter(s=>Number(s.repetitions)<=12).reduce((m,s)=>Math.max(m,Number(s.weight_kg)*(1+Number(s.repetitions)/30)),0);
+ strengthProgressRows.push({workout_id:g.workout_id,exercise_name:g.exercise_name,date,dateLabel:date.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}),shortDate:date.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}),weighted:weightedSets.length>0,e1rm,reps,volume,setCount:g.sets.length});}
+ strengthProgressRows.sort((a,b)=>a.date-b.date);renderStrengthProgress();
+ }catch(e){summary.innerHTML='<p class="muted">Kraftfortschritt konnte nicht geladen werden: '+escapeHtml(e.message||'Unbekannter Fehler')+'</p>';}
+}
+$('#strength-progress-exercise')?.addEventListener('change',renderStrengthProgress);
+
 function bindStrengthEntry(){
  const form=$('#strength-workout-form'),host=$('#strength-exercises');
  if(!form||!host)return;
@@ -561,7 +591,7 @@ function bindStrengthEntry(){
    if(setsError)throw setsError;
    status.textContent='Gespeichert: '+exerciseRows.length+' Übungen, '+sets.length+' Sätze.';
    $('#strength-notes').value='';$('#strength-duration').value='';host.innerHTML='';strengthExerciseIndex=0;addStrengthExercise();
-   await Promise.all([loadStrengthWorkouts(),loadActivities(),loadDashboard()]);
+   await Promise.all([loadStrengthWorkouts(),loadStrengthProgress(),loadActivities(),loadDashboard()]);
     await syncStravaActivities({silent:true});
   }catch(error){
    if(workoutId){
