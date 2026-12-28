@@ -567,6 +567,31 @@ async function stravaActivityTrack(user,token,env,url){
  return json({available:true,points:latlng.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])),source:"strava",activity_id:String(matches[0].id)});
 }
 
+
+async function previewStravaStrengthBackfill(user,token,env){
+ const auth=await getStravaAccessToken(user,token,env);
+ const from=Math.floor(Date.parse("2026-10-01T00:00:00Z")/1000),to=Math.floor(Date.parse("2027-01-01T00:00:00Z")/1000);
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
+ const q=new URLSearchParams({select:"id,activity_type,started_at,duration_seconds,distance_m",user_id:"eq."+user.id,source:"eq.garmin",activity_type:"eq.strength_training",started_at:"gte.2026-10-01T00:00:00Z",and:"(started_at.lt.2027-01-01T00:00:00Z)",order:"started_at.asc",limit:"100"});
+ const ar=await fetch(env.SUPABASE_URL+"/rest/v1/activities?"+q,{headers});if(!ar.ok)throw new Error("garmin_strength_read_failed_"+ar.status);
+ const garmin=await ar.json();
+ const wr=await fetch(env.SUPABASE_URL+"/rest/v1/strength_workouts?select=id,activity_id&user_id=eq."+user.id,{headers});if(!wr.ok)throw new Error("strength_workout_read_failed_"+wr.status);
+ const existing=new Set((await wr.json()).map(x=>x.activity_id));
+ const missing=garmin.filter(x=>!existing.has(x.id));
+ const all=[];for(let page=1;page<=4;page++){const batch=await stravaApi(auth.accessToken,"/athlete/activities?"+new URLSearchParams({after:String(from),before:String(to),page:String(page),per_page:"200"}));if(!Array.isArray(batch))throw new Error("strava_activity_list_invalid");all.push(...batch);if(batch.length<200)break;}
+ const candidates=all.filter(a=>["weighttraining","workout","crossfit"].includes(String(a.type||"").toLowerCase()));
+ const results=[];
+ for(const g of missing){
+  const matches=candidates.map(a=>({a,delta:Math.abs(Date.parse(a.start_date||"")-Date.parse(g.started_at))})).filter(x=>Number.isFinite(x.delta)&&x.delta<=15*60000&&(!g.duration_seconds||!x.a.elapsed_time||Math.abs(Number(g.duration_seconds)-Number(x.a.elapsed_time))<=Math.max(900,Number(g.duration_seconds)*.25))).sort((a,b)=>a.delta-b.delta);
+  if(!matches.length){results.push({garmin_activity_id:g.id,started_at:g.started_at,matched:false});continue;}
+  if(matches.length>1&&matches[0].delta===matches[1].delta){results.push({garmin_activity_id:g.id,started_at:g.started_at,matched:false,reason:"ambiguous_match"});continue;}
+  const a=matches[0].a;
+  try{const detail=await stravaApi(auth.accessToken,"/activities/"+a.id);results.push({garmin_activity_id:g.id,started_at:g.started_at,matched:true,strava_activity_id:String(a.id),strava_name:a.name||detail.name||"Krafttraining",strava_type:a.type,strava_started_at:a.start_date,description:String(detail.description||"").slice(0,2000),detail_name:detail.name||null});}
+  catch(e){results.push({garmin_activity_id:g.id,started_at:g.started_at,matched:true,strava_activity_id:String(a.id),strava_name:a.name||"Krafttraining",detail_error:e.message||"detail_fetch_failed"});}
+ }
+ return {period:"01.10.2026–31.12.2026",garmin_missing:missing.length,strava_strength_activities:candidates.length,matched:results.filter(x=>x.matched).length,unmatched:results.filter(x=>!x.matched).length,results};
+}
+
 async function syncStravaActivities(user,token,env){
  const auth=await getStravaAccessToken(user,token,env),since=Date.parse(auth.connectedAt||"");if(!Number.isFinite(since))throw new Error("strava_connection_date_missing");
  const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
@@ -627,6 +652,7 @@ export default {async fetch(request,env){
   if(url.pathname==="/api/v1/strava/callback"&&request.method==="POST")return withCors(await stravaCallback(user,token,env,request),headers);
   if(url.pathname==="/api/v1/strava/status"&&request.method==="GET")return withCors(await stravaStatus(user,token,env),headers);
   if(url.pathname==="/api/v1/strava/track"&&request.method==="GET"){try{return withCors(await stravaActivityTrack(user,token,env,url),headers);}catch(e){return withCors(json({error:e.message||"strava_track_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502),headers);}}
+  if(url.pathname==="/api/v1/strava/strength-backfill/preview"&&request.method==="POST"){try{return withCors(json(await previewStravaStrengthBackfill(user,token,env)),headers);}catch(e){return withCors(json({error:e.message||"strava_strength_preview_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502),headers);}}
   if(url.pathname==="/api/v1/strava/sync"&&request.method==="POST"){try{return withCors(json(await syncStravaActivities(user,token,env)),headers);}catch(e){return withCors(json({error:e.message||"strava_sync_failed",detail:e.detail||"",status:e.status||null},e.status===403?403:502),headers);}}
   if(url.pathname==="/api/v1/google/connect"&&request.method==="POST")return withCors(await googleCalendarConnect(user,env),headers);
  if(url.pathname==="/api/v1/google/callback"&&request.method==="POST")return withCors(await googleCalendarCallback(user,token,env,request),headers);
