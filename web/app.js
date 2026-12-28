@@ -188,6 +188,7 @@ async function loadFitnessDevelopment(){
   set('#fitness-score',current.fitness.toFixed(1).replace('.',','));
   set('#fitness-fatigue',current.fatigue.toFixed(1).replace('.',','));
   set('#fitness-form',(current.form>=0?'+':'')+current.form.toFixed(1).replace('.',','));
+  fitnessStatusMetrics.fitness=current.fitness;fitnessStatusMetrics.fatigue=current.fatigue;refreshFitnessStatus();
   set('#fitness-score-sub','42-Tage-Mittel · '+unique.length.toLocaleString('de-DE')+' Aktivitäten seit '+first.toLocaleDateString('de-DE',{month:'2-digit',year:'numeric',timeZone:'UTC'}));
   set('#fitness-coverage',first.toLocaleDateString('de-DE',{month:'short',year:'numeric',timeZone:'UTC'})+' – heute');
   const chart=$('#fitness-history-chart');
@@ -231,8 +232,8 @@ async function loadFitnessDevelopment(){
   if(Number.isFinite(bb))readinessParts.push({value:bb,weight:.3});
   if(Number.isFinite(hrv)&&Number.isFinite(hrvBase)&&hrvBase>0)readinessParts.push({value:Math.max(0,Math.min(100,100- Math.abs(hrv-hrvBase)/hrvBase*100)),weight:.15});
   if(Number.isFinite(rhr)&&daily.length>1){const base=daily.slice(1,Math.min(8,daily.length)).map(x=>Number(x.heartRate.restingValue)).filter(Number.isFinite);if(base.length){const mean=base.reduce((a,b)=>a+b,0)/base.length;readinessParts.push({value:Math.max(0,Math.min(100,100-Math.max(0,rhr-mean)*4)),weight:.15});}}
-  if(readinessParts.length>=2){const score=readinessParts.reduce((s,x)=>s+x.value*x.weight,0)/readinessParts.reduce((s,x)=>s+x.weight,0);set('#fitness-readiness-score',Math.round(score)+'/100');}
-  else set('#fitness-readiness-score','–');
+  if(readinessParts.length>=2){const score=readinessParts.reduce((s,x)=>s+x.value*x.weight,0)/readinessParts.reduce((s,x)=>s+x.weight,0);fitnessStatusMetrics.readiness=score;set('#fitness-readiness-score',Math.round(score)+'/100');refreshFitnessStatus();}
+  else {fitnessStatusMetrics.readiness=null;set('#fitness-readiness-score','–');refreshFitnessStatus();}
   const healthDates=(healthResult.data||[]).map(x=>x.period_start).sort();
   const firstHealth=healthDates[0],lastHealth=healthDates[healthDates.length-1];
   set('#fitness-readiness-note',healthDates.length?'Garmin-Gesundheitsdaten vorhanden: '+firstHealth+' bis '+lastHealth+'. Die Erholungsdaten reichen derzeit deutlich weniger weit zurück als die Trainingshistorie; Schlaffenster werden unabhängig von der Uhrzeit gewertet.':'Noch keine Garmin-Gesundheitsdaten vorhanden.');
@@ -396,9 +397,13 @@ function renderRecoveryChart(weeks){
  const colors={Laufen:'#a9dfc2',Radfahren:'#83b9d1',Schwimmen:'#7298d2',Kraft:'#d5b17b',Beweglichkeit:'#ba9bd8',Sonstiges:'#82909e'};
  box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track">'+keys.map(k=>w.types[k]>0?'<i style="width:'+(w.types[k]/max*100)+'%;background:'+colors[k]+'"></i>':'').join('')+'</div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('')+'<div class="recovery-legend">'+keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')+'</div>';
 }
+let fitnessStatusMetrics={fitness:null,fatigue:null,readiness:null};
+function refreshFitnessStatus(){const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};put('#status-fitness-value',fitnessStatusMetrics.fitness==null?'–':fitnessStatusMetrics.fitness.toLocaleString('de-DE',{maximumFractionDigits:1}));put('#status-readiness-value',fitnessStatusMetrics.readiness==null?'–':Math.round(fitnessStatusMetrics.readiness)+'/100');put('#status-fatigue-value',fitnessStatusMetrics.fatigue==null?'–':fitnessStatusMetrics.fatigue.toLocaleString('de-DE',{maximumFractionDigits:1}));}
 function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeconds,recentHours,previousHours,hrvFresh,rhrFresh,sleepFresh}){
  const card=$('#training-status-card');if(!card)return;
  const signals=[],concerns=[];
+ if(fitnessStatusMetrics.readiness!=null){if(fitnessStatusMetrics.readiness<40)concerns.push('Readiness niedrig ('+Math.round(fitnessStatusMetrics.readiness)+'/100)');else if(fitnessStatusMetrics.readiness>=75)signals.push('Readiness günstig ('+Math.round(fitnessStatusMetrics.readiness)+'/100');}
+ if(fitnessStatusMetrics.fitness!=null)signals.push('Fitness langfristig: '+fitnessStatusMetrics.fitness.toLocaleString('de-DE',{maximumFractionDigits:1}));
  const hrvLow=hrvFresh&&(hrv?.status==='LOW'||(hrv?.lastNightAvg!=null&&hrv?.baseline?.lowUpper!=null&&Number(hrv.lastNightAvg)<Number(hrv.baseline.lowUpper)));
  if(hrvLow)concerns.push('HRV unter Garmin-Basisbereich');
  else if(hrvFresh&&hrvAvg!=null&&hrvPrevAvg!=null&&hrvAvg<hrvPrevAvg*.9)concerns.push('HRV deutlich unter Vorperiode');
@@ -421,6 +426,7 @@ function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeco
  const tags=[...signals,...concerns];if(!tags.length)tags.push('Erholungsdaten noch unvollständig');if(recentHours!=null)tags.push('Trainingszeit 7 Tage: '+recentHours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h');
  $('#training-status-title').textContent=title;$('#training-status-badge').textContent=badge;$('#training-status-summary').textContent=summary;$('#training-status-signals').innerHTML=tags.map(x=>'<span>'+escapeHtml(x)+'</span>').join('');
  card.classList.remove('status-stable','status-watch','status-neutral');card.classList.add(tone);
+ refreshFitnessStatus();
 }
 async function loadLoadRecovery(range=recoveryRange){
  recoveryRange=range;
