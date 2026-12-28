@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -132,6 +132,114 @@ async function loadGearWarnings(){
   console.warn('Garmin gear warnings could not be loaded',e);
   const message=box.querySelector('p');if(message)message.textContent='Die Schuhzuordnung konnte gerade nicht geprüft werden. Bitte synchronisiere Garmin erneut.';
   box.hidden=false;
+ }
+}
+
+
+let fitnessRange='all';
+async function loadFitnessDevelopment(){
+ const root=$('#fitness-development');if(!root||!supabase||!session)return;
+ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ try{
+  let rows=[],offset=0;
+  while(true){
+   const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,avg_hr,activity_type,raw_data,source').order('started_at',{ascending:true}).range(offset,offset+999);
+   if(error)throw error;
+   rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;
+  }
+  // Activities are Garmin-only in the current dataset; guard against accidental duplicate imports.
+  const seen=new Set(),unique=rows.filter(a=>{
+   const key=[a.started_at,a.activity_type,a.duration_seconds].join('|');
+   if(seen.has(key))return false;seen.add(key);return true;
+  });
+  const berlinDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+  const dayLoads=new Map();
+  let hrCount=0,estimatedCount=0;
+  for(const a of unique){
+   const duration=Number(a.duration_seconds||0);if(!(duration>0)||!a.started_at)continue;
+   const type=String(a.activity_type||'').toLowerCase();
+   let sportFactor=1;
+   if(/cycl|bik|ride|rowing/.test(type))sportFactor=.85;
+   else if(/swim/.test(type))sportFactor=.8;
+   else if(/hiking|walking|casual_walk/.test(type))sportFactor=.68;
+   else if(/strength|weight|fitness_equipment|hiit|indoor_cardio/.test(type))sportFactor=.68;
+   else if(/yoga|pilates|stretch/.test(type))sportFactor=.38;
+   else if(/run|running|treadmill|ultra_run/.test(type))sportFactor=1;
+   else sportFactor=.55;
+   const hr=Number(a.avg_hr||0);
+   let intensity=.88;
+   if(hr>35&&hr<202){const ratio=Math.max(.35,Math.min(.98,hr/202));intensity=.5+1.5*Math.pow(ratio,2.5);hrCount++;}
+   else estimatedCount++;
+   const points=(duration/60)*intensity*sportFactor;
+   const key=berlinDay(a.started_at);dayLoads.set(key,(dayLoads.get(key)||0)+points);
+  }
+  if(!dayLoads.size)throw new Error('Keine verwertbaren Trainingszeiten gefunden.');
+  const first=new Date(Math.min(...[...dayLoads.keys()].map(x=>Date.parse(x+'T12:00:00Z'))));
+  const todayKey=berlinDay(new Date()),last=new Date(todayKey+'T12:00:00Z');
+  const days=Math.max(1,Math.round((last-first)/86400000)+1);
+  let ctl=0,atl=0,series=[];
+  for(let i=0;i<days;i++){
+   const d=new Date(first.getTime()+i*86400000),key=d.toISOString().slice(0,10),load=dayLoads.get(key)||0;
+   ctl+=(load-ctl)*(1-Math.exp(-1/42));
+   atl+=(load-atl)*(1-Math.exp(-1/7));
+   if(i%7===0||i===days-1)series.push({date:key,fitness:ctl,fatigue:atl,form:ctl-atl});
+  }
+  const current=series[series.length-1];
+  set('#fitness-score',current.fitness.toFixed(1).replace('.',','));
+  set('#fitness-fatigue',current.fatigue.toFixed(1).replace('.',','));
+  set('#fitness-form',(current.form>=0?'+':'')+current.form.toFixed(1).replace('.',','));
+  set('#fitness-score-sub','42-Tage-Mittel · '+unique.length.toLocaleString('de-DE')+' Aktivitäten seit '+first.toLocaleDateString('de-DE',{month:'2-digit',year:'numeric',timeZone:'UTC'}));
+  set('#fitness-coverage',first.toLocaleDateString('de-DE',{month:'short',year:'numeric',timeZone:'UTC'})+' – heute');
+  const chart=$('#fitness-history-chart');
+  const renderChart=()=>{
+   const years=fitnessRange==='all'?null:Number(fitnessRange),cutoff=years?Date.now()-years*365.25*86400000:0;
+   const points=series.filter(p=>Date.parse(p.date+'T12:00:00Z')>=cutoff);
+   if(points.length<2){chart.innerHTML='<p class="muted">Für diesen Zeitraum liegen zu wenige Datenpunkte vor.</p>';return;}
+   const w=760,h=210,pad=30,max=Math.max(1,...points.map(p=>p.fitness))*1.08;
+   const coords=points.map((p,i)=>({x:pad+i/(points.length-1)*(w-pad*2),y:h-pad-(p.fitness/max)*(h-pad*2)}));
+   const line=coords.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
+   const area='M '+coords[0].x+' '+(h-pad)+' L '+coords.map(p=>p.x+' '+p.y).join(' L ')+' L '+coords[coords.length-1].x+' '+(h-pad)+' Z';
+   const firstLabel=points[0].date.slice(0,7),lastLabel=points[points.length-1].date.slice(0,7);
+   chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Fitness-Verlauf über '+points.length+' Wochen"><defs><linearGradient id="fitnessFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f47721" stop-opacity=".35"/><stop offset="1" stop-color="#f47721" stop-opacity="0"/></linearGradient></defs><path d="'+area+'" fill="url(#fitnessFill)"/><polyline points="'+line+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="'+pad+'" y="15" fill="#91a5b5" font-size="11">'+max.toFixed(0)+' Punkte</text><text x="'+pad+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11">'+firstLabel+'</text><text x="'+(w-pad)+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11" text-anchor="end">'+lastLabel+'</text></svg>';
+  };
+  root.querySelectorAll('[data-fitness-range]').forEach(b=>b.classList.toggle('active',b.dataset.fitnessRange===fitnessRange));
+  root.querySelectorAll('[data-fitness-range]').forEach(b=>{if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{fitnessRange=b.dataset.fitnessRange;root.querySelectorAll('[data-fitness-range]').forEach(x=>x.classList.toggle('active',x===b));renderChart();});}});
+  renderChart();
+  set('#fitness-history-note','Wöchentliche Messpunkte · tägliche Belastung wird mit 42 Tagen geglättet. '+hrCount.toLocaleString('de-DE')+' Einheiten mit Puls, '+estimatedCount.toLocaleString('de-DE')+' ohne Puls (geschätzt).');
+  // Parse Garmin payloads, which may be stored as JSON objects or serialized JSON.
+  const healthResult=await supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(80);
+  if(healthResult.error)throw healthResult.error;
+  const unpack=value=>{if(typeof value==='string'){try{return JSON.parse(value)}catch{return null}}return value;};
+  const items=(healthResult.data||[]).flatMap(row=>{const p=unpack(row.payload);if(Array.isArray(p))return p;if(p?.data&&Array.isArray(p.data))return p.data;if(p?.hrvSummaries&&Array.isArray(p.hrvSummaries))return p.hrvSummaries;return p?[p]:[];}).filter(Boolean);
+  const sleep=items.filter(x=>x.sleepTimeSeconds>0).sort((a,b)=>Number(b.sleepEndTimestampGMT||b.id||0)-Number(a.sleepEndTimestampGMT||a.id||0))[0];
+  const sleepScore=Number(sleep?.sleepScores?.overall?.value);
+  const sleepHours=Number(sleep?.sleepTimeSeconds)/3600;
+  const hrvItems=items.filter(x=>x.lastNightAvg!=null||x.weeklyAvg!=null).sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||'')));
+  const hrv=hrvItems.length?Number(hrvItems[0].lastNightAvg??hrvItems[0].weeklyAvg):null;
+  const hrvBase=hrvItems.length?Number(hrvItems[0].weeklyAvg??hrvItems[0].lastNightAvg):null;
+  const daily=items.filter(x=>x.heartRate?.restingValue!=null).sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||'')));
+  const rhr=daily.length?Number(daily[0].heartRate.restingValue):null;
+  const batteryItems=items.filter(x=>x.bodyBatteryValuesArray||x.latestValue!=null);
+  const battery=batteryItems.flatMap(x=>x.bodyBatteryValuesArray||[]).sort((a,b)=>Number(b[0])-Number(a[0]))[0];
+  const bb=battery?Number(battery[1]):(daily[0]?.bodyBattery?.latestValue!=null?Number(daily[0].bodyBattery.latestValue):null);
+  set('#fitness-sleep',Number.isFinite(sleepHours)?sleepHours.toFixed(1).replace('.',',')+' h'+(Number.isFinite(sleepScore)?' · '+sleepScore+'/100':''):'–');
+  set('#fitness-hrv',Number.isFinite(hrv)?Math.round(hrv)+' ms':'–');
+  set('#fitness-rhr',Number.isFinite(rhr)?Math.round(rhr)+' bpm':'–');
+  set('#fitness-bb',Number.isFinite(bb)?Math.round(bb)+'/100':'–');
+  const readinessParts=[];
+  if(Number.isFinite(sleepScore))readinessParts.push({value:sleepScore,weight:.4});
+  if(Number.isFinite(bb))readinessParts.push({value:bb,weight:.3});
+  if(Number.isFinite(hrv)&&Number.isFinite(hrvBase)&&hrvBase>0)readinessParts.push({value:Math.max(0,Math.min(100,100- Math.abs(hrv-hrvBase)/hrvBase*100)),weight:.15});
+  if(Number.isFinite(rhr)&&daily.length>1){const base=daily.slice(1,Math.min(8,daily.length)).map(x=>Number(x.heartRate.restingValue)).filter(Number.isFinite);if(base.length){const mean=base.reduce((a,b)=>a+b,0)/base.length;readinessParts.push({value:Math.max(0,Math.min(100,100-Math.max(0,rhr-mean)*4)),weight:.15});}}
+  if(readinessParts.length>=2){const score=readinessParts.reduce((s,x)=>s+x.value*x.weight,0)/readinessParts.reduce((s,x)=>s+x.weight,0);set('#fitness-readiness-score',Math.round(score)+'/100');}
+  else set('#fitness-readiness-score','–');
+  const healthDates=(healthResult.data||[]).map(x=>x.period_start).sort();
+  const firstHealth=healthDates[0],lastHealth=healthDates[healthDates.length-1];
+  set('#fitness-readiness-note',healthDates.length?'Garmin-Gesundheitsdaten vorhanden: '+firstHealth+' bis '+lastHealth+'. Die Erholungsdaten reichen derzeit deutlich weniger weit zurück als die Trainingshistorie; Schlaffenster werden unabhängig von der Uhrzeit gewertet.':'Noch keine Garmin-Gesundheitsdaten vorhanden.');
+ }catch(e){
+  console.warn('UltraCoach Fitness konnte nicht geladen werden',e);
+  set('#fitness-coverage','Fehler bei der Auswertung');
+  $('#fitness-history-chart').innerHTML='<p class="muted">Fitness-Verlauf nicht verfügbar: '+escapeHtml(e.message||'Fehler')+'</p>';
  }
 }
 
