@@ -343,3 +343,16 @@
 .strength-progress-chart h4,.strength-progress-history h4{margin:0 0 8px;font-size:13px}.strength-progress-chart svg{display:block;width:100%;height:auto;overflow:visible}.strength-progress-chart p{font-size:11px}
 .strength-progress-row{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}.strength-progress-row small{grid-column:1/-1;color:var(--muted)}
 @media(max-width:420px){.strength-progress-panel{padding:13px}.strength-progress-kpis strong{font-size:20px}}
+
+/* Running performance development */
+.performance-development{margin-top:18px;padding:16px;background:#101b28;border:1px solid var(--line);border-radius:15px}
+.performance-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.performance-head h3{margin:0;font-size:17px}
+.performance-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.performance-kpis article{min-width:0;background:#0b1420;border:1px solid var(--line);border-radius:12px;padding:11px}
+.performance-kpis small,.performance-kpis span{display:block;color:var(--muted);font-size:11px}
+.performance-kpis strong{display:block;font-size:20px;margin:5px 0;overflow-wrap:anywhere}
+.performance-chart-wrap{margin:14px 0;padding:12px;background:#0b1420;border:1px solid var(--line);border-radius:12px}
+.performance-chart-wrap h4{margin:0 0 8px;font-size:13px}.performance-chart svg{width:100%;height:auto;display:block}
+.perf-volume-row{display:grid;grid-template-columns:55px 1fr 55px;gap:8px;align-items:center;font-size:12px;margin:10px 0}
+.perf-volume-row div{height:9px;border-radius:8px;background:#263444;overflow:hidden}.perf-volume-row i{height:100%;display:block;background:#f47721;border-radius:8px}
+@media(max-width:480px){.performance-development{padding:13px}.performance-kpis{grid-template-columns:1fr 1fr}.performance-kpis article:last-child{grid-column:1/-1}}
