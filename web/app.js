@@ -19,6 +19,22 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
 
 
 async function loadStravaStatus(){const status=$('#strava-status'),button=$('#strava-connect'),message=$('#strava-message');if(!status||!session?.access_token||!cfg.apiBaseUrl)return;try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/status',{headers:{Authorization:'Bearer '+session.access_token}});const data=await r.json();if(!r.ok)throw new Error(data.error||('HTTP '+r.status));status.textContent=data.connected?'Verbunden':'Noch nicht verbunden';status.classList.toggle('green',!!data.connected);if(button)button.textContent=data.connected?'Strava-Verbindung erneuern':'Strava verbinden';const syncButton=$('#strava-sync');if(syncButton)syncButton.hidden=!data.connected;const backfillButton=$('#strava-strength-preview');if(backfillButton)backfillButton.hidden=!data.connected;if(message)message.textContent=data.connected?'Strava ist mit UltraCoach verbunden. Künftige erkannte Arbeitswege und Krafttrainingsdetails können synchronisiert werden.':'Zugriff für Aktivitätsnamen, Pendelkennzeichen und Krafttrainingsbeschreibungen.';}catch(e){status.textContent='Status nicht abrufbar';if(message)message.textContent=e.message||'Unbekannter Fehler';}}
+
+$('#strava-strength-preview')?.addEventListener('click',async()=>{
+ const button=$('#strava-strength-preview'),output=$('#strava-strength-preview-result');
+ if(!session?.access_token||!cfg.apiBaseUrl){if(output){output.hidden=false;output.textContent='Bitte melde dich erneut an.';}return;}
+ button.disabled=true;button.textContent='Historische Krafttrainings werden geprüft …';
+ if(output){output.hidden=false;output.textContent='Lese Strava-Aktivitäten vom 01.10. bis 31.12.2026 und gleiche sie mit Garmin ab. Es werden noch keine Daten in die Datenbank geschrieben.';}
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/strava/strength-backfill/preview',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
+  const data=await response.json();
+  if(!response.ok)throw new Error([data.error,data.detail].filter(Boolean).join(' · ')||('HTTP '+response.status));
+  const lines=['Historische Prüfung · '+(data.period||'Okt–Dez 2026'),'Garmin-Krafttrainings ohne vorhandenen Datensatz: '+data.garmin_missing,'Strava-Krafttrainings gefunden: '+data.strava_strength_activities,'Eindeutige Zuordnungen: '+data.matched,'Ohne eindeutige Zuordnung: '+data.unmatched,'',...(data.results||[]).map(x=>{const date=x.started_at?new Date(x.started_at).toLocaleString('de-DE'):'Datum unbekannt';return date+' — '+(x.matched?(x.strava_name||'Strava-Krafttraining')+(x.description?'\n  '+x.description:'')+(x.detail_error?'\n  Detailfehler: '+x.detail_error:''):'keine Zuordnung'+(x.reason?' ('+x.reason+')':''));}),'','Vorschau: Es wurden keine Daten in UltraCoach geändert.'];
+  if(output)output.textContent=lines.join('\n');
+ }catch(error){if(output)output.textContent='Historische Prüfung fehlgeschlagen: '+(error.message||'Unbekannter Fehler');}
+ finally{button.disabled=false;button.textContent='Historische Krafttrainings prüfen · Okt–Dez 2026';}
+});
+
 $('#strava-connect')?.addEventListener('click',async()=>{const button=$('#strava-connect'),message=$('#strava-message');if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}button.disabled=true;message.textContent='Strava-Verbindung wird vorbereitet …';try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/connect',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));location.assign(data.authorization_url);}catch(e){message.textContent='Verbindung konnte nicht gestartet werden: '+(e.message||'Unbekannter Fehler');button.disabled=false;}});
 
 
