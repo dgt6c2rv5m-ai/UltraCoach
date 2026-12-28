@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -117,6 +117,33 @@ async function loadGearWarnings(){
   const message=box.querySelector('p');if(message)message.textContent='Die Schuhzuordnung konnte gerade nicht geprüft werden. Bitte synchronisiere Garmin erneut.';
   box.hidden=false;
  }
+}
+
+async function loadPerformanceDevelopment(){
+ const paceEl=$('#perf-z2-pace'),hrEl=$('#perf-z2-hr'),volEl=$('#perf-volume'),chart=$('#perf-z2-chart'),volChart=$('#perf-volume-chart'),note=$('#perf-note');
+ if(!paceEl||!supabase||!session)return;
+ try{
+  const since=new Date(Date.now()-183*86400000).toISOString();let rows=[],offset=0;
+  while(true){const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type').gte('started_at',since).order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;}
+  const runs=rows.filter(a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000&&Number(a.duration_seconds)>300&&Number(a.avg_hr)>0);
+  const z2=runs.filter(a=>Number(a.avg_hr)<=151&&Number(a.avg_pace_seconds_per_km)>0);
+  const fmtP=s=>{if(!s)return'–';const m=Math.floor(s/60),sec=Math.round(s%60);return m+':'+String(sec).padStart(2,'0')+' min/km';};
+  const avg=arr=>arr.length?arr.reduce((v,a)=>v+Number(a.avg_pace_seconds_per_km),0)/arr.length:null;
+  const avgHr=arr=>arr.length?arr.reduce((v,a)=>v+Number(a.avg_hr),0)/arr.length:null;
+  const latest=z2.filter(a=>Date.parse(a.started_at)>=Date.now()-28*86400000),latestP=avg(latest),latestH=avgHr(latest);
+  paceEl.textContent=fmtP(latestP);hrEl.textContent=latestH?Math.round(latestH)+' bpm':'–';
+  const recent=runs.filter(a=>Date.parse(a.started_at)>=Date.now()-28*86400000),prior=runs.filter(a=>Date.parse(a.started_at)>=Date.now()-56*86400000&&Date.parse(a.started_at)<Date.now()-28*86400000);
+  const recentKm=recent.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000,priorKm=prior.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000;
+  volEl.textContent=recentKm.toFixed(1).replace('.',',')+' km';$('#perf-volume-sub').textContent='Vorperiode: '+priorKm.toFixed(1).replace('.',',')+' km'+(priorKm?' · '+(recentKm>=priorKm?'+':'')+((recentKm-priorKm)/priorKm*100).toFixed(0)+' %':'');
+  const months=new Map();for(const a of z2){const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));if(!months.has(key))months.set(key,[]);months.get(key).push(a);}
+  const points=[...months.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,arr])=>({month,pace:avg(arr),hr:avgHr(arr),count:arr.length,km:arr.reduce((n,a)=>n+Number(a.distance_m||0),0)/1000})).filter(p=>p.count>=2);
+  if(points.length<2){chart.innerHTML='<p class="muted">Für eine belastbare Kurve benötigen wir mindestens zwei Monate mit jeweils zwei Zone-2-Läufen. Vorhanden: '+points.length+' vergleichbare Monatswerte.</p>';}
+  else{const W=640,H=230,L=54,R=15,T=18,B=42,vals=points.map(p=>p.pace),min=Math.min(...vals),max=Math.max(...vals),range=Math.max(15,max-min),pts=points.map((p,i)=>({x:L+i*(W-L-R)/Math.max(1,points.length-1),y:T+(p.pace-min)/range*(H-T-B),p})),poly=pts.map(p=>p.x+','+p.y).join(' '),dots=pts.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#f47721"><title>'+p.p.month+': '+fmtP(p.p.pace)+' · '+Math.round(p.p.hr)+' bpm · '+p.p.count+' Läufe</title></circle>').join(''),labels=pts.map(p=>'<text x="'+p.x+'" y="'+(H-12)+'" text-anchor="middle" fill="#9aabba" font-size="11">'+p.p.month.slice(5)+'</text>').join('');chart.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Monatliche Zone-2-Pace"><polyline points="'+poly+'" fill="none" stroke="#f47721" stroke-width="3"/>'+dots+labels+'<text x="4" y="'+(T+8)+'" fill="#9aabba" font-size="11">'+fmtP(min)+'</text><text x="4" y="'+(H-B)+'" fill="#9aabba" font-size="11">'+fmtP(max)+'</text></svg><p class="muted">Monatsmittel bei Ø HF ≤ 151 bpm; Punkte mit mindestens zwei Läufen.</p>';}
+  const volumeMonths=new Map();for(const a of runs){const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));volumeMonths.set(key,(volumeMonths.get(key)||0)+Number(a.distance_m||0)/1000);}
+  const vm=[...volumeMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-6);
+  volChart.innerHTML=vm.length?vm.map(([m,km])=>'<div class="perf-volume-row"><span>'+m+'</span><div><i style="width:'+Math.max(2,Math.min(100,km/Math.max(...vm.map(x=>x[1]),1)*100))+'%"></i></div><strong>'+km.toFixed(0)+' km</strong></div>').join(''):'<p class="muted">Keine Laufdaten im Zeitraum.</p>';
+  note.textContent='Berücksichtigt: '+runs.length+' Läufe insgesamt, davon '+z2.length+' Läufe mit Ø HF ≤ 151 bpm. Pace ist die gespeicherte Aktivitäts-Pace; Streckenprofil, Temperatur, Untergrund und Schichtmüdigkeit werden hier noch nicht normalisiert.';
+ }catch(e){chart.innerHTML='<p class="muted">Leistungsentwicklung nicht verfügbar: '+escapeHtml(e.message||'Fehler')+'</p>';}
 }
 
 async function loadDashboard(mode=dashboardMode){
@@ -591,7 +618,7 @@ function bindStrengthEntry(){
    if(setsError)throw setsError;
    status.textContent='Gespeichert: '+exerciseRows.length+' Übungen, '+sets.length+' Sätze.';
    $('#strength-notes').value='';$('#strength-duration').value='';host.innerHTML='';strengthExerciseIndex=0;addStrengthExercise();
-   await Promise.all([loadStrengthWorkouts(),loadStrengthProgress(),loadActivities(),loadDashboard()]);
+   await Promise.all([loadStrengthWorkouts(),loadStrengthProgress(),loadActivities(),loadDashboard(),loadPerformanceDevelopment()]);
     await syncStravaActivities({silent:true});
   }catch(error){
    if(workoutId){
