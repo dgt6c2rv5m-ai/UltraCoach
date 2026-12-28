@@ -356,3 +356,6 @@
 .perf-volume-row{display:grid;grid-template-columns:55px 1fr 55px;gap:8px;align-items:center;font-size:12px;margin:10px 0}
 .perf-volume-row div{height:9px;border-radius:8px;background:#263444;overflow:hidden}.perf-volume-row i{height:100%;display:block;background:#f47721;border-radius:8px}
 @media(max-width:480px){.performance-development{padding:13px}.performance-kpis{grid-template-columns:1fr 1fr}.performance-kpis article:last-child{grid-column:1/-1}}
+
+/* Comparable route performance */
+.perf-route-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.perf-route-row:last-child{border-bottom:0}.perf-route-row strong{display:block;font-size:12px}.perf-route-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.perf-route-row>b{text-align:right;font-size:14px;white-space:nowrap}.perf-route-row>b.good{color:#67d69a}.perf-route-row>b.warn{color:#f2a45e}
