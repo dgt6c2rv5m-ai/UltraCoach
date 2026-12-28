@@ -377,3 +377,12 @@
 .fitness-readiness-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}.fitness-readiness-metrics span{padding:9px;background:#142333;border-radius:8px;color:var(--muted);font-size:10px}.fitness-readiness-metrics b{display:block;color:var(--text);font-size:14px;margin-top:3px}
 .fitness-method{color:var(--muted);margin:10px 2px 0}
 @media(max-width:520px){.fitness-development{padding:12px}.fitness-score-grid{grid-template-columns:1fr 1fr}.fitness-score-grid .fitness-main-score{grid-column:1/-1}.fitness-score-grid .fitness-main-score strong{font-size:34px}.fitness-readiness-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fitness-ranges button{padding:6px 6px}}
+
+/* Overview as a concise training cockpit; detailed analytics live in their own tab */
+.training-status-fitness{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.training-status-fitness span{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid rgba(157,181,198,.25);border-radius:9px;background:rgba(8,17,27,.45);color:#c8d7e1;font-size:11px}
+.training-status-fitness b{color:#fff;font-size:13px}
+#analytics .load-recovery{margin-top:16px}
+#analytics .fitness-development{margin-top:18px}
+#analytics .performance-development{margin-top:18px}
+#activities .muscle-map-panel{margin-top:0}
