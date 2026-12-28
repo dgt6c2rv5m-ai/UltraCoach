@@ -359,3 +359,21 @@
 
 /* Comparable route performance */
 .perf-route-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.perf-route-row:last-child{border-bottom:0}.perf-route-row strong{display:block;font-size:12px}.perf-route-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.perf-route-row>b{text-align:right;font-size:14px;white-space:nowrap}.perf-route-row>b.good{color:#67d69a}.perf-route-row>b.warn{color:#f2a45e}
+
+/* UltraCoach Fitness index */
+.fitness-development{margin:18px 0;padding:16px;background:linear-gradient(145deg,#142333,#0d1722);border:1px solid var(--line);border-radius:16px}
+.fitness-head,.fitness-chart-heading,.fitness-readiness-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.fitness-head h3{margin:0;font-size:19px}
+.fitness-score-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:8px;margin:14px 0}
+.fitness-score-grid article{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1420}
+.fitness-score-grid small,.fitness-score-grid span{display:block;color:var(--muted);font-size:10px}
+.fitness-score-grid strong{display:block;font-size:24px;margin:5px 0;overflow-wrap:anywhere}
+.fitness-score-grid .fitness-main-score strong{font-size:38px;color:#f47721}
+.fitness-chart-panel,.fitness-readiness{margin:14px 0;padding:12px;background:#0b1420;border:1px solid var(--line);border-radius:12px}
+.fitness-chart-heading h4,.fitness-readiness h4{margin:0;font-size:14px}
+.fitness-ranges{display:flex;gap:4px}.fitness-ranges button{padding:6px 8px;font-size:10px;background:#203143;color:var(--muted)}.fitness-ranges button.active{background:#f47721;color:#1b2228}
+.fitness-history-chart svg{display:block;width:100%;height:auto}.fitness-chart-panel>p,.fitness-method,.fitness-readiness-note{font-size:10px;line-height:1.5}
+.fitness-readiness-head{align-items:center}.fitness-readiness-head h4{margin:0}.fitness-readiness-head p{margin:4px 0 0;font-size:11px}.fitness-readiness-head>strong{font-size:24px;color:#f47721;white-space:nowrap}
+.fitness-readiness-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}.fitness-readiness-metrics span{padding:9px;background:#142333;border-radius:8px;color:var(--muted);font-size:10px}.fitness-readiness-metrics b{display:block;color:var(--text);font-size:14px;margin-top:3px}
+.fitness-method{color:var(--muted);margin:10px 2px 0}
+@media(max-width:520px){.fitness-development{padding:12px}.fitness-score-grid{grid-template-columns:1fr 1fr}.fitness-score-grid .fitness-main-score{grid-column:1/-1}.fitness-score-grid .fitness-main-score strong{font-size:34px}.fitness-readiness-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fitness-ranges button{padding:6px 6px}}
