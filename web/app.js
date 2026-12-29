@@ -350,14 +350,12 @@ async function loadRunningDynamicsDevelopment(){
     const line=coords.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
     chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+def.label+' monatlicher Median"><polyline points="'+line+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+coords.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#f2f0eb"><title>'+points[i].month+': '+fmt(points[i].value,def.digits)+' '+def.unit+' · '+points[i].n+' Läufe</title></circle>').join('')+'<text x="'+pad+'" y="17" fill="#91a5b5" font-size="11">'+fmt(max,def.digits)+' '+def.unit+'</text><text x="'+pad+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11">'+points[0].month+'</text><text x="'+(w-pad)+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11" text-anchor="end">'+points[points.length-1].month+'</text></svg>';
    }
-   const nums=selected.map(a=>number(a,def.key)).filter(Number.isFinite),recent=nums.slice(-30);
-   set('#rd-current',fmt(median(recent),def.digits)+' '+def.unit);
+   const nums=selected.map(a=>number(a,def.key)).filter(Number.isFinite);
    set('#rd-range-count',selected.length.toLocaleString('de-DE')+' Läufe mit Messwert');
    set('#rd-p10',fmt(percentile(nums,.1),def.digits));
    set('#rd-median',fmt(median(nums),def.digits));
    set('#rd-p90',fmt(percentile(nums,.9),def.digits));
-   const b=definitions.balance;
-   set('#rd-balance-coverage',count('balance').toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen');
+      set('#rd-balance-coverage',count('balance').toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen');
    note.textContent='Monatliche Mediane statt einzelner Spitzenwerte. Gesamtbestand: '+count(runningDynamicsMetric).toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen mit diesem Messwert. Die jüngste Kennzahl fasst maximal 30 aufgezeichnete Läufe zusammen. Pace, Gelände, Steigung, Schuh und Sensorbedingungen werden noch nicht normalisiert.';
   };
   root.querySelectorAll('[data-rd-metric]').forEach(b=>{b.classList.toggle('active',b.dataset.rdMetric===runningDynamicsMetric);if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{runningDynamicsMetric=b.dataset.rdMetric;root.querySelectorAll('[data-rd-metric]').forEach(x=>x.classList.toggle('active',x===b));render();});}});
