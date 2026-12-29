@@ -308,7 +308,7 @@ async function loadPerformanceDevelopment(){
   }
   const volumeMonths=new Map();for(const a of runs){const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));volumeMonths.set(key,(volumeMonths.get(key)||0)+Number(a.distance_m||0)/1000);}
   const vm=[...volumeMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-6);
-  volChart.innerHTML=vm.length?vm.map(([m,km])=>'<div class="perf-volume-row"><span>'+m+'</span><div><i style="width:'+Math.max(2,Math.min(100,km/Math.max(...vm.map(x=>x[1]),1)*100))+'%"></i></div><strong>'+km.toFixed(0)+' km</strong></div>').join(''):'<p class="muted">Keine Laufdaten im Zeitraum.</p>';
+  const volumeMax=Math.max(1,...vm.map(x=>x[1]));volChart.innerHTML=vm.length?vm.map(([m,km])=>'<div class="perf-volume-row"><span>'+chartMonthLabel(m)+'</span><div><i style="width:'+Math.max(2,Math.min(100,km/volumeMax*100))+'%"></i></div><strong>'+km.toFixed(0)+' km</strong></div>').join('')+'<div class="recovery-scale perf-volume-scale"><span>0 km</span>'+[.25,.5,.75,1].map(p=>'<span>'+Math.round(volumeMax*p)+' km</span>').join('')+'</div><p class="chart-axis-caption">X-Achse: Laufkilometer pro Monat</p>':'<p class="muted">Keine Laufdaten im Zeitraum.</p>';
   note.textContent='Vergleichsregeln: Start und Ziel jeweils höchstens 350 m entfernt, Distanz maximal 15 % Unterschied, Höhenmeter maximal 30 % bzw. mindestens 35 m Unterschied und Durchschnittspuls ±5 bpm. Pace aus Gesamtzeit / Distanz. '+comparisons.length+' passende Wiederholungsvergleiche aus '+routeData.length+' Läufen; gleiche Richtung wird vorausgesetzt. Wetter, Untergrund und Schichtmüdigkeit sind nicht normalisiert.';
  }catch(e){chart.innerHTML='<p class="muted">Leistungsentwicklung nicht verfügbar: '+escapeHtml(e.message||'Fehler')+'</p>';}
 }
@@ -510,7 +510,7 @@ function renderRecoveryChart(weeks){
  const max=Math.max(1,...weeks.map(w=>w.hours));
  const keys=['Laufen','Radfahren','Schwimmen','Kraft','Beweglichkeit','Sonstiges'];
  const colors={Laufen:'#a9dfc2',Radfahren:'#83b9d1',Schwimmen:'#7298d2',Kraft:'#d5b17b',Beweglichkeit:'#ba9bd8',Sonstiges:'#82909e'};
- box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track">'+keys.map(k=>w.types[k]>0?'<i style="width:'+(w.types[k]/max*100)+'%;background:'+colors[k]+'"></i>':'').join('')+'</div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('')+'<div class="recovery-legend">'+keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')+'</div>';
+ box.innerHTML=weeks.map(w=>'<div class="recovery-week"><div class="recovery-week-label">'+escapeHtml(w.label)+'</div><div class="recovery-week-track">'+keys.map(k=>w.types[k]>0?'<i style="width:'+(w.types[k]/max*100)+'%;background:'+colors[k]+'"></i>':'').join('')+'</div><strong>'+w.hours.toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong><small>'+w.sessions+' Einh.</small></div>').join('')+'<div class="recovery-scale"><span>0 h</span>'+[.25,.5,.75,1].map(p=>'<span>'+Math.round(max*p*10)/10+' h</span>').join('')+'</div><div class="recovery-legend">'+keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')+'</div><p class="chart-axis-caption">X-Achse: Trainingsstunden pro Woche · Balken gestapelt nach Sportart</p>';
 }
 let fitnessStatusMetrics={fitness:null,fatigue:null,readiness:null};
 function refreshFitnessStatus(){
@@ -589,7 +589,7 @@ async function loadLoadRecovery(range=recoveryRange){
   activities.forEach(x=>{const raw=recoveryObj(x.raw_data)||{};for(let i=1;i<=5;i++)zoneTotals[i-1]+=recoveryNum(raw['hrTimeInZone_'+i]);});
   const zoneMax=Math.max(1,...zoneTotals);
   const zoneBox=$('#recovery-zones');
-  zoneBox.innerHTML=zoneTotals.map((v,i)=>'<div class="recovery-zone"><span>Zone '+(i+1)+(i===1?' · bis 151 bpm':'')+'</span><div><i style="width:'+(v/zoneMax*100)+'%"></i></div><strong>'+(v/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong></div>').join('');
+  zoneBox.innerHTML=zoneTotals.map((v,i)=>'<div class="recovery-zone"><span>Zone '+(i+1)+(i===1?' · bis 151 bpm':'')+'</span><div><i style="width:'+(v/zoneMax*100)+'%"></i></div><strong>'+(v/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h</strong></div>').join('')+'<div class="recovery-scale"><span>0 h</span>'+[.25,.5,.75,1].map(p=>'<span>'+(zoneMax*p/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h</span>').join('')+'</div><p class="chart-axis-caption">X-Achse: aufsummierte Trainingszeit je Herzfrequenzzone</p>';
   
   const fmtDate=value=>{if(!value)return '';const d=new Date(value);return Number.isNaN(d.getTime())?'':new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Berlin'}).format(d);};
   const fmtDateTime=value=>{if(!value)return '';const d=new Date(value);return Number.isNaN(d.getTime())?'':new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'}).format(d)+' Uhr';};
