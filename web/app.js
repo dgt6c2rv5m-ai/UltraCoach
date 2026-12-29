@@ -21,16 +21,14 @@ $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();s
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabview').forEach(x=>x.hidden=x.id!==b.dataset.tab);if(b.dataset.tab==='runningmattes'){populateRunningMattesActivities();renderRunningMattesFeed();}}));
 const OPENAI_BUDGET_KEY='ultracoach_openai_monthly_budget_usd';
 function moneyUsd(value){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:4}).format(Number(value)||0);}
-async function loadOpenAIBilling(){
+let openAIBillingPromise=null,openAIBillingLastFetch=0;
+async function loadOpenAIBilling(force=false){
  const status=$('#openai-billing-status'),message=$('#openai-billing-message'),last=$('#openai-last-cost'),month=$('#openai-month-cost'),left=$('#openai-budget-left'),usage=$('#openai-last-usage'),period=$('#openai-month-period'),budgetInput=$('#openai-monthly-budget');
  if(!status||!session?.access_token||!cfg.apiBaseUrl)return;
  const budget=Number(localStorage.getItem(OPENAI_BUDGET_KEY)||0);if(budgetInput&&document.activeElement!==budgetInput)budgetInput.value=budget||'';
- status.textContent='Lade Kosten …';status.classList.remove('green');
- try{
-  const r=await fetch(cfg.apiBaseUrl+'/api/v1/openai/billing',{headers:{Authorization:'Bearer '+session.access_token}});
-  const data=await r.json();if(!r.ok)throw new Error(data.detail||data.message||data.error||('HTTP '+r.status));
-  if(!data.configured){status.textContent='Admin-Key fehlt';last.textContent='–';month.textContent='–';left.textContent=budget?moneyUsd(budget)+' Budget':'–';message.textContent='Bitte OPENAI_ADMIN_KEY als Secret im Cloudflare Worker hinterlegen. Der normale OpenAI API-Key kann die Organisationskosten nicht abrufen.';return;}
-  if(data.error)throw new Error(data.detail||data.error);
+ const cacheKey='ultracoach_openai_billing_cache_v1';
+ const cached=(()=>{try{return JSON.parse(localStorage.getItem(cacheKey)||'null')}catch{return null}})();
+ const paint=data=>{
   status.textContent='Abrechnung verbunden';status.classList.add('green');
   month.textContent=moneyUsd(data.month_cost);period.textContent='Seit '+new Date(data.month_start).toLocaleDateString('de-DE')+' · '+data.reported_days+' Tageswerte';
   const latest=data.latest_analysis;
@@ -38,11 +36,31 @@ async function loadOpenAIBilling(){
   else{last.textContent='–';usage.textContent='Für die letzte Analyse liegen noch keine Tokenwerte vor.';}
   if(budget>0){const remaining=budget-Number(data.month_cost||0);left.textContent=moneyUsd(remaining);left.style.color=remaining<0?'#ff9b9b':'';$('#openai-budget-caption').textContent=remaining<0?'Monatsbudget überschritten':'von '+moneyUsd(budget)+' Monatsbudget';}
   else{left.textContent='Nicht gesetzt';$('#openai-budget-caption').textContent='Eigenes Monatsbudget festlegen';}
-  message.textContent='Monatskosten: offizielle OpenAI-Abrechnung. Kosten der letzten Analyse: Token-basierte Schätzung nach Standardpreisen; Abrechnungsdetails können zeitversetzt eintreffen.';
- }catch(e){status.textContent='Nicht abrufbar';message.textContent='OpenAI-Kosten konnten nicht geladen werden: '+(e.message||'Fehler');}
+  message.textContent='Monatskosten: offizielle OpenAI-Abrechnung. Die letzte Analyse wird anhand ihrer Tokenzahlen geschätzt. Abrechnungsdaten können zeitversetzt eintreffen.';
+ };
+ if(!force&&cached?.saved_at&&Date.now()-cached.saved_at<300000){paint(cached.data);return;}
+ if(!force&&Date.now()-openAIBillingLastFetch<30000){if(cached?.data)paint(cached.data);return;}
+ if(openAIBillingPromise)return openAIBillingPromise;
+ openAIBillingLastFetch=Date.now();
+ openAIBillingPromise=(async()=>{
+  status.textContent='Lade Kosten …';status.classList.remove('green');
+  try{
+   const r=await fetch(cfg.apiBaseUrl+'/api/v1/openai/billing',{headers:{Authorization:'Bearer '+session.access_token}});
+   const data=await r.json();if(!r.ok)throw new Error(data.detail||data.message||data.error||('HTTP '+r.status));
+   if(!data.configured){status.textContent='Admin-Key fehlt';last.textContent='–';month.textContent='–';left.textContent=budget?moneyUsd(budget)+' Budget':'–';message.textContent='Bitte OPENAI_ADMIN_KEY als Secret im Cloudflare Worker hinterlegen.';return;}
+   if(data.error)throw new Error(data.detail||data.error);
+   try{localStorage.setItem(cacheKey,JSON.stringify({saved_at:Date.now(),data}));}catch{}
+   paint(data);
+  }catch(e){
+   status.textContent='Vorübergehend nicht abrufbar';
+   if(cached?.data){paint(cached.data);status.textContent='Zwischengespeichert';message.textContent='Die letzte erfolgreiche Kostenabfrage wird angezeigt. OpenAI meldet aktuell: '+(e.message||'Rate Limit')+'. Erneuter automatischer Abruf frühestens in 5 Minuten.';}
+   else message.textContent='OpenAI-Kosten konnten nicht geladen werden: '+(e.message||'Fehler')+'. Bitte in einigen Minuten erneut versuchen.';
+  }finally{openAIBillingPromise=null;}
+ })();
+ return openAIBillingPromise;
 }
 $('#openai-budget-save')?.addEventListener('click',()=>{const value=Math.max(0,Number($('#openai-monthly-budget')?.value)||0);localStorage.setItem(OPENAI_BUDGET_KEY,String(value));loadOpenAIBilling();});
-$('#openai-billing-refresh')?.addEventListener('click',loadOpenAIBilling);
+$('#openai-billing-refresh')?.addEventListener('click',()=>loadOpenAIBilling(true));
 $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.textContent='Prüfe Anmeldung …';if(!cfg.apiBaseUrl){el.textContent='Worker-URL fehlt';return;}if(!session?.access_token){el.textContent='Bitte erneut anmelden';return;}try{
  const api=await fetch(cfg.apiBaseUrl+'/api/v1/me',{headers:{Authorization:'Bearer '+session.access_token}});
  if(!api.ok){el.textContent='API-Anmeldung fehlgeschlagen ('+api.status+')';return;}
