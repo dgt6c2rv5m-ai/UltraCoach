@@ -966,6 +966,17 @@ $('#garmin-import')?.addEventListener('click',async()=>{
 loadActivities();
 
 
+
+$('#garmin-fit-upload-form')?.addEventListener('submit',async e=>{
+ e.preventDefault();const input=$('#garmin-fit-file'),button=$('#garmin-fit-upload'),status=$('#garmin-fit-status'),file=input?.files?.[0];
+ if(!file)return; if(!session?.access_token||!cfg.apiBaseUrl){status.textContent='Bitte anmelden und die API-Verbindung prüfen.';return;}
+ if(!file.name.toLowerCase().endsWith('.fit')){status.textContent='Bitte eine originale .FIT-Datei auswählen.';return;}
+ button.disabled=true;button.textContent='FIT-Datei wird verarbeitet …';status.textContent='Datei wird geprüft, dekodiert und einer Garmin-Aktivität zugeordnet.';
+ try{const body=new FormData();body.append('file',file,file.name);const response=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/fit-upload',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body});const result=await response.json();if(!response.ok)throw new Error((result.message||result.error||'Upload fehlgeschlagen')+(result.detail?' · '+result.detail:''));const c=result.coverage||{};status.textContent='Erfolgreich zugeordnet: '+new Date(result.started_at).toLocaleString('de-DE')+' · '+result.record_count+' Messpunkte ('+result.sample_count+' gespeichert). Herzfrequenz '+(c.hr||0)+', Tempo '+(c.spd||0)+', Bodenkontaktzeit '+(c.gct||0)+', vertikale Bewegung '+(c.vo||0)+', Balance '+(c.balance||0)+' Messungen.';await Promise.all([loadRunningDynamicsDevelopment(),loadPerformanceDevelopment()]);}
+ catch(err){status.textContent=err.message||'FIT-Upload fehlgeschlagen.';}
+ finally{button.disabled=false;button.textContent='FIT-Datei hochladen und auswerten';}
+});
+
 $('#garmin-health-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-health-import');
  button.disabled=true;button.textContent='Gesundheitsdaten werden aktualisiert …';
