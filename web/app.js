@@ -326,15 +326,15 @@ async function loadRunningDynamicsDevelopment(){
   const runs=rows.filter(a=>/run|running|trail_run|treadmill|ultra_run/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000);
   const number=(a,key)=>{const n=Number(a.raw_data?.[key]);return Number.isFinite(n)&&n>0?n:null;};
   const all={};for(const [id,d] of Object.entries(definitions))all[id]=runs.filter(a=>number(a,d.key)!=null);
-  const count=id=>all[id].length;
+  const median=values=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
+ const count=id=>all[id].length;
   set('#rd-coverage',runs.length.toLocaleString('de-DE')+' Läufe · '+runs.filter(a=>count('gct')&&number(a,definitions.gct.key)!=null).length.toLocaleString('de-DE')+' mit Laufdynamik');
   set('#rd-gct',count('gct')?median(all.gct.map(a=>number(a,definitions.gct.key))).toFixed(0)+' ms':'–');
   set('#rd-balance',count('balance')?median(all.balance.map(a=>number(a,definitions.balance.key))).toFixed(1).replace('.',',')+' %':'–');
   set('#rd-vo',count('vo')?median(all.vo.map(a=>number(a,definitions.vo.key))).toFixed(1).replace('.',',')+' cm':'–');
   set('#rd-stride',count('stride')?median(all.stride.map(a=>number(a,definitions.stride.key))).toFixed(1).replace('.',',')+' cm':'–');
   const metric=()=>definitions[runningDynamicsMetric]||definitions.gct;
-  const median=values=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
-  const percentile=(values,p)=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;return v[Math.min(v.length-1,Math.floor((v.length-1)*p))];};
+   const percentile=(values,p)=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;return v[Math.min(v.length-1,Math.floor((v.length-1)*p))];};
   const fmt=(n,d)=>n==null?'–':n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
   const render=()=>{
    const def=metric(),values=all[runningDynamicsMetric]||[];
