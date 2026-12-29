@@ -386,3 +386,20 @@
 #analytics .fitness-development{margin-top:18px}
 #analytics .performance-development{margin-top:18px}
 #activities .muscle-map-panel{margin-top:0}
+
+/* Garmin running dynamics / running economy */
+.running-dynamics-development{margin-top:18px;padding:16px;background:linear-gradient(145deg,#142333,#0d1722);border:1px solid var(--line);border-radius:15px}
+.rd-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.rd-kpis article,.rd-distribution article{min-width:0;padding:11px;background:#0b1420;border:1px solid var(--line);border-radius:10px}
+.rd-kpis small,.rd-kpis span,.rd-distribution small{display:block;color:var(--muted);font-size:10px}
+.rd-kpis strong{display:block;font-size:21px;margin:5px 0;overflow-wrap:anywhere}
+.rd-chart-panel{padding:12px;background:#0b1420;border:1px solid var(--line);border-radius:12px}
+.rd-controls{display:flex;flex-direction:column;gap:10px}
+.rd-metrics,.rd-ranges{display:flex;flex-wrap:wrap;gap:5px}
+.rd-metrics button,.rd-ranges button{padding:7px 9px;font-size:10px;background:#203143;color:var(--muted)}
+.rd-metrics button.active,.rd-ranges button.active{background:#f47721;color:#1b2228}
+.rd-chart svg{display:block;width:100%;height:auto;margin-top:8px}
+.rd-distribution{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}
+.rd-distribution strong{display:block;margin-top:4px;font-size:16px}
+.rd-chart-panel>p,.running-dynamics-development>p{font-size:10px;line-height:1.5}
+@media(max-width:600px){.running-dynamics-development{padding:12px}.rd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rd-kpis strong{font-size:19px}}
