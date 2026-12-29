@@ -8,6 +8,89 @@ async function getGarminToken(env){
  if(!auth.ok)throw new Error(auth.status===401?"garmin_key_invalid":`garmin_auth_failed_${auth.status}`);
  const bearer=(await auth.text()).trim();if(!bearer)throw new Error("garmin_token_empty");return bearer;
 }
+
+const FIT_EPOCH=631065600;
+function fitBaseType(id){
+ const base=id&0x1f;
+ return ({0:{size:1,type:"enum"},1:{size:1,type:"sint8"},2:{size:1,type:"uint8"},3:{size:2,type:"sint16"},4:{size:2,type:"uint16"},5:{size:4,type:"sint32"},6:{size:4,type:"uint32"},7:{size:1,type:"string"},8:{size:4,type:"float32"},10:{size:1,type:"uint8"},11:{size:2,type:"uint16"},12:{size:4,type:"uint32"},13:{size:1,type:"byte"},14:{size:8,type:"sint64"},15:{size:8,type:"uint64"},16:{size:8,type:"uint64"}})[base]||{size:1,type:"byte"};
+}
+function fitValue(view,offset,type,little){
+ switch(type){
+  case "enum":case "uint8":return view.getUint8(offset);
+  case "sint8":return view.getInt8(offset);
+  case "uint16":return view.getUint16(offset,little);
+  case "sint16":return view.getInt16(offset,little);
+  case "uint32":return view.getUint32(offset,little);
+  case "sint32":return view.getInt32(offset,little);
+  case "float32":return view.getFloat32(offset,little);
+  case "sint64":return Number(view.getBigInt64(offset,little));
+  case "uint64":return Number(view.getBigUint64(offset,little));
+  case "string":return null;
+  default:return view.getUint8(offset);
+ }
+}
+function parseFit(buffer){
+ const view=new DataView(buffer),bytes=new Uint8Array(buffer);
+ if(bytes.length<14||String.fromCharCode(...bytes.slice(8,12))!==".FIT")throw new Error("Die Datei ist keine gültige FIT-Datei.");
+ const headerSize=bytes[0],dataSize=view.getUint32(4,true),end=Math.min(bytes.length,headerSize+dataSize);
+ if(dataSize<=0||end>bytes.length)throw new Error("FIT-Datei ist unvollständig.");
+ const defs=new Map(),developerNames=new Map(),records=[],laps=[],sessions=[];
+ let p=headerSize,lastTimestamp=0;
+ const readFields=(fields,arch)=>{const out={};for(const f of fields){const base=fitBaseType(f.base),count=Math.max(1,Math.floor(f.size/base.size));let value=null;if(base.type==="string"){value=new TextDecoder().decode(bytes.slice(p,p+f.size)).replace(/\0+$/g,"");p+=f.size;}else{const vals=[];for(let n=0;n<count;n++){const v=fitValue(view,p,base.type,arch===0);p+=base.size;vals.push(v);}value=count===1?vals[0]:vals;}out[f.num]=value;}return out;};
+ while(p<end){
+  const header=bytes[p++],compressed=!!(header&0x80);
+  let local,def;
+  if(compressed){local=(header>>5)&3;def=defs.get(local);if(!def)throw new Error("Ungültige FIT-Nachrichtenfolge.");}
+  else{
+   local=header&0x0f;
+   if(header&0x40){
+    p++;const arch=bytes[p++],little=arch===0,global=view.getUint16(p,little);p+=2;
+    const count=bytes[p++],fields=[];for(let i=0;i<count;i++){fields.push({num:bytes[p],size:bytes[p+1],base:bytes[p+2]});p+=3;}
+    let dev=[];if(header&0x20){const n=bytes[p++];for(let i=0;i<n;i++){dev.push({num:bytes[p],size:bytes[p+1],index:bytes[p+2]});p+=3;}}
+    def={global,arch,fields,dev};defs.set(local,def);continue;
+   }
+   def=defs.get(local);if(!def)throw new Error("FIT-Nachricht ohne Definition.");
+  }
+  const values=readFields(def.fields,def.arch),devValues={};
+  for(const f of def.dev){const desc=developerNames.get(f.index+":"+f.num),base=fitBaseType(desc?.base??13);const count=Math.max(1,Math.floor(f.size/base.size));let val=null;if(base.type==="string"){val=new TextDecoder().decode(bytes.slice(p,p+f.size)).replace(/\0+$/g,"");p+=f.size;}else{const arr=[];for(let n=0;n<count;n++){arr.push(fitValue(view,p,base.type,def.arch===0));p+=base.size;}val=count===1?arr[0]:arr;}if(desc?.name){const raw=Array.isArray(val)?val[0]:val,scale=Number(desc.scale)||1,off=Number(desc.offset)||0;devValues[desc.name]=typeof raw==="number"?raw/scale-off:raw;}}
+  if(compressed){const offset=header&0x1f;let ts=(lastTimestamp&~0x1f)|offset;if(ts<lastTimestamp)ts+=0x20;values[253]=ts;}
+  if(values[253]!=null&&def.global!==20)lastTimestamp=Number(values[253]);
+  if(def.global===206){const idx=values[0],field=values[1];if(idx!=null&&field!=null){const base=values[2],name=values[3],scale=values[6],offset=values[7],units=values[8];developerNames.set(idx+":"+field,{base,name:String(name||"").toLowerCase().replace(/[^a-z0-9]+/g,"_"),scale,offset,units});}}
+  if(def.global===20){
+   const get=(id)=>values[id]??null;
+   const ts=get(253);if(ts!=null)lastTimestamp=Number(ts);
+   const sample={t:ts==null?null:Number(ts)+FIT_EPOCH,d:get(5)==null?null:Number(get(5))/100,hr:get(3),cad:get(4),spd:get(35)!=null?Number(get(35))/1000:(get(6)==null?null:Number(get(6))/1000),pwr:get(7),alt:get(36)!=null?Number(get(36))/5-500:(get(2)==null?null:Number(get(2))/5-500),lat:get(0)==null?null:Number(get(0))*180/2147483648,lon:get(1)==null?null:Number(get(1))*180/2147483648,vo:get(28)==null?null:Number(get(28))/100,gct:get(30)==null?null:Number(get(30))/10,vr:get(39)==null?null:Number(get(39))/100,dev:devValues};
+   for(const [name,val] of Object.entries(devValues)){if(/ground.?contact.?time|stance.?time/i.test(name))sample.gct=val;if(/vertical.?oscillation/i.test(name))sample.vo=val;if(/vertical.?ratio/i.test(name))sample.vr=val;if(/stride.?length/i.test(name))sample.stride=val;if(/ground.?contact.?balance|left.?right.?balance/i.test(name))sample.balance=val;if(/running.?cadence/i.test(name))sample.cad=val;}
+   if(sample.t!=null)records.push(sample);
+  }else if(def.global===19){laps.push(values);}
+  else if(def.global===18){sessions.push(values);}
+ }
+ if(!records.length)throw new Error("Die FIT-Datei enthält keine aufzeichnungsfähigen Laufmesspunkte.");
+ const first=records[0],last=records[records.length-1],session=sessions[sessions.length-1]||{};
+ const sessionStart=session[2]!=null?Number(session[2])+FIT_EPOCH:first.t;
+ const sessionDistance=session[9]!=null?Number(session[9])/100:(last.d??null);
+ const step=records.length>2500?Math.ceil(records.length/2500):1;
+ const samples=records.filter((r,i)=>i%step===0||i===records.length-1).map(r=>{const o={t:r.t};for(const k of ["d","hr","cad","spd","pwr","alt","lat","lon","gct","vo","vr","stride","balance"])if(r[k]!=null&&Number.isFinite(Number(r[k])))o[k]=Number(r[k]);return o;});
+ const coverage={};for(const k of ["hr","cad","spd","pwr","alt","lat","gct","vo","vr","stride","balance"])coverage[k]=records.filter(r=>r[k]!=null).length;
+ return {start_time:new Date(sessionStart*1000).toISOString(),distance_m:sessionDistance,record_count:records.length,sample_count:samples.length,sampling_step:step,coverage,samples,laps_count:laps.length,session_summary:{elapsed_seconds:session[7]!=null?Number(session[7])/1000:null,timer_seconds:session[8]!=null?Number(session[8])/1000:null,avg_hr:session[14]??null,max_hr:session[15]??null,avg_speed:session[16]!=null?Number(session[16])/1000:null,avg_cadence:session[26]??null,avg_power:session[28]??null,ascent_m:session[20]??null,descent_m:session[21]??null}};
+}
+async function uploadGarminFit(user,token,env,request){
+ const form=await request.formData(),file=form.get("file");
+ if(!file||typeof file.arrayBuffer!=="function")return json({error:"fit_file_missing"},400);
+ if(file.size>15*1024*1024)return json({error:"fit_file_too_large",max_mb:15},413);
+ let parsed;try{parsed=parseFit(await file.arrayBuffer());}catch(e){return json({error:"fit_parse_failed",detail:String(e.message||e)},422);}
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
+ const list=await fetch(env.SUPABASE_URL+"/rest/v1/activities?select=id,source_activity_id,started_at,distance_m,raw_data&user_id=eq."+encodeURIComponent(user.id)+"&source=eq.garmin&order=started_at.desc&limit=5000",{headers});
+ if(!list.ok)return json({error:"activity_lookup_failed",status:list.status},502);
+ const rows=await list.json(),startMs=Date.parse(parsed.start_time),distance=Number(parsed.distance_m)||0;
+ const candidates=rows.map(r=>({...r,delta:Math.abs(Date.parse(r.started_at)-startMs),distanceDelta:distance&&r.distance_m?Math.abs(Number(r.distance_m)-distance)/distance:0})).filter(r=>r.delta<=180000&&r.distanceDelta<=0.08).sort((a,b)=>a.delta-b.delta||a.distanceDelta-b.distanceDelta);
+ if(!candidates.length)return json({error:"fit_activity_not_matched",start_time:parsed.start_time,distance_m:distance,message:"Keine Garmin-Aktivität mit passendem Startzeitpunkt und ähnlicher Distanz gefunden. FIT-Datei nicht gespeichert."},404);
+ const target=candidates[0],raw={...(target.raw_data||{}),fitData:{uploaded_at:new Date().toISOString(),file_name:String(file.name||"activity.fit").slice(0,120),...parsed}};
+ const save=await fetch(env.SUPABASE_URL+"/rest/v1/activities?id=eq."+target.id+"&user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({raw_data:raw})});
+ if(!save.ok)return json({error:"fit_database_write_failed",status:save.status,detail:(await save.text()).slice(0,400)},502);
+ return json({success:true,activity_id:target.id,source_activity_id:target.source_activity_id,started_at:target.started_at,distance_m:target.distance_m,record_count:parsed.record_count,sample_count:parsed.sample_count,coverage:parsed.coverage,matched_delta_seconds:Math.round(target.delta/1000),file_name:file.name||"activity.fit"});
+}
+
 async function importGarmin(user,token,env,request){
  let start=0;try{const body=await request.json();if(Number.isInteger(body?.start)&&body.start>=0)start=body.start;}catch{}
  const bearer=await getGarminToken(env),limit=100;
@@ -660,6 +743,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/v1/google/calendars"&&request.method==="GET")return withCors(await googleCalendarList(user,token,env),headers);
  if(url.pathname==="/api/v1/google/shifts"&&request.method==="GET")return withCors(await googleCalendarShifts(user,token,env,url),headers);
  if(url.pathname==="/api/v1/google/training-events"&&request.method==="POST")return withCors(await googleTrainingEvent(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/garmin/fit-upload"&&request.method==="POST"){try{return withCors(await uploadGarminFit(user,token,env,request),headers);}catch(e){return withCors(json({error:"fit_upload_failed",detail:String(e.message||e)},500),headers);}}
  if(url.pathname==="/api/v1/garmin/import"&&request.method==="POST")return withCors(await importGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/sync"&&request.method==="POST")return withCors(await syncRecentGarmin(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/gear/check"&&request.method==="POST"){let bearer;try{bearer=await getGarminToken(env);}catch(e){return withCors(json({error:e.message||"garmin_auth_failed"},502),headers);}const result=await checkGarminRunGear(user,token,env,bearer,[]);if(result.warning)return withCors(json({error:result.warning},502),headers);return withCors(json({checked:result.checked,attempted:result.attempted,missing:result.missing.length,failed_count:result.failed.length,failed:result.failed.slice(0,5),checked_at:new Date().toISOString()},result.failed.length?502:200),headers);}
