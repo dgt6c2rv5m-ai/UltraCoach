@@ -39,7 +39,7 @@ async function loadOpenAIBilling(force=false){
   message.textContent='Monatskosten: offizielle OpenAI-Abrechnung. Die letzte Analyse wird anhand ihrer Tokenzahlen geschätzt. Abrechnungsdaten können zeitversetzt eintreffen.';
  };
  if(!force&&cached?.saved_at&&Date.now()-cached.saved_at<300000){paint(cached.data);return;}
- if(!force&&Date.now()-openAIBillingLastFetch<30000){if(cached?.data)paint(cached.data);return;}
+ if(Date.now()-openAIBillingLastFetch<60000){if(cached?.data)paint(cached.data);message.textContent='Kostenabfrage wird zum Schutz vor API-Rate-Limits höchstens einmal pro Minute ausgeführt.';return;}
  if(openAIBillingPromise)return openAIBillingPromise;
  openAIBillingLastFetch=Date.now();
  openAIBillingPromise=(async()=>{
@@ -1150,7 +1150,7 @@ async function loadLatestCoachAnalysis(){
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
   if(!result.found){renderOverviewRecommendation('');status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
-  renderCoachReport(output,result);loadOpenAIBilling();
+  renderCoachReport(output,result);loadOpenAIBilling(true);
   renderOverviewRecommendation(result.analysis||'',result);
   renderCalendarTrainingSchedule(result.training_schedule||[]);
   const created=formatCoachDateTime(result.created_at),healthUpdated=formatCoachDateTime(result.health_data_updated_at);
