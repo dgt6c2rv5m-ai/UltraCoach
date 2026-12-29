@@ -407,3 +407,7 @@
 .fit-upload-form{display:grid;gap:9px;padding:13px;margin:10px 0 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,var(--panel))}
 .fit-upload-form input[type=file]{width:100%;max-width:100%;font-size:13px}
 .fit-upload-form .notice{font-size:12px;line-height:1.5}
+
+.fit-upload-form{display:grid;gap:9px;padding:13px;margin:10px 0 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,var(--panel))}
+.fit-upload-form input[type=file]{width:100%;max-width:100%;font-size:13px}
+.fit-upload-form .notice{font-size:12px;line-height:1.5}
