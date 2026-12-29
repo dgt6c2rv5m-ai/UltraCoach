@@ -14,11 +14,35 @@ function svgAxisMarkup({width,height,left,right,top,bottom,yMin,yMax,yTicks=5,yF
 function chartMonthLabel(value){const m=String(value||'').match(/^([0-9]{4})-([0-9]{2})/);return m?m[2]+'.'+m[1].slice(2):String(value||'');}
 function chartDateTicks(points,xFor){if(!points.length)return[];const count=Math.min(5,points.length),indices=[...new Set(Array.from({length:count},(_,i)=>Math.round(i*(points.length-1)/(count-1||1))))];return indices.map(i=>({x:xFor(i),label:chartMonthLabel(points[i].date||points[i].month||points[i].r?.dateLabel)}));}
 
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();loadOpenAIBilling();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabview').forEach(x=>x.hidden=x.id!==b.dataset.tab);if(b.dataset.tab==='runningmattes'){populateRunningMattesActivities();renderRunningMattesFeed();}}));
+const OPENAI_BUDGET_KEY='ultracoach_openai_monthly_budget_usd';
+function moneyUsd(value){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:4}).format(Number(value)||0);}
+async function loadOpenAIBilling(){
+ const status=$('#openai-billing-status'),message=$('#openai-billing-message'),last=$('#openai-last-cost'),month=$('#openai-month-cost'),left=$('#openai-budget-left'),usage=$('#openai-last-usage'),period=$('#openai-month-period'),budgetInput=$('#openai-monthly-budget');
+ if(!status||!session?.access_token||!cfg.apiBaseUrl)return;
+ const budget=Number(localStorage.getItem(OPENAI_BUDGET_KEY)||0);if(budgetInput&&document.activeElement!==budgetInput)budgetInput.value=budget||'';
+ status.textContent='Lade Kosten …';status.classList.remove('green');
+ try{
+  const r=await fetch(cfg.apiBaseUrl+'/api/v1/openai/billing',{headers:{Authorization:'Bearer '+session.access_token}});
+  const data=await r.json();if(!r.ok)throw new Error(data.detail||data.message||data.error||('HTTP '+r.status));
+  if(!data.configured){status.textContent='Admin-Key fehlt';last.textContent='–';month.textContent='–';left.textContent=budget?moneyUsd(budget)+' Budget':'–';message.textContent='Bitte OPENAI_ADMIN_KEY als Secret im Cloudflare Worker hinterlegen. Der normale OpenAI API-Key kann die Organisationskosten nicht abrufen.';return;}
+  if(data.error)throw new Error(data.detail||data.error);
+  status.textContent='Abrechnung verbunden';status.classList.add('green');
+  month.textContent=moneyUsd(data.month_cost);period.textContent='Seit '+new Date(data.month_start).toLocaleDateString('de-DE')+' · '+data.reported_days+' Tageswerte';
+  const latest=data.latest_analysis;
+  if(latest?.estimated_cost!=null){last.textContent=moneyUsd(latest.estimated_cost);usage.textContent=(latest.model||'Modell')+' · '+(latest.usage?.input_tokens||0).toLocaleString('de-DE')+' Input / '+(latest.usage?.output_tokens||0).toLocaleString('de-DE')+' Output-Tokens';}
+  else{last.textContent='–';usage.textContent='Für die letzte Analyse liegen noch keine Tokenwerte vor.';}
+  if(budget>0){const remaining=budget-Number(data.month_cost||0);left.textContent=moneyUsd(remaining);left.style.color=remaining<0?'#ff9b9b':'';$('#openai-budget-caption').textContent=remaining<0?'Monatsbudget überschritten':'von '+moneyUsd(budget)+' Monatsbudget';}
+  else{left.textContent='Nicht gesetzt';$('#openai-budget-caption').textContent='Eigenes Monatsbudget festlegen';}
+  message.textContent='Monatskosten: offizielle OpenAI-Abrechnung. Kosten der letzten Analyse: Token-basierte Schätzung nach Standardpreisen; Abrechnungsdetails können zeitversetzt eintreffen.';
+ }catch(e){status.textContent='Nicht abrufbar';message.textContent='OpenAI-Kosten konnten nicht geladen werden: '+(e.message||'Fehler');}
+}
+$('#openai-budget-save')?.addEventListener('click',()=>{const value=Math.max(0,Number($('#openai-monthly-budget')?.value)||0);localStorage.setItem(OPENAI_BUDGET_KEY,String(value));loadOpenAIBilling();});
+$('#openai-billing-refresh')?.addEventListener('click',loadOpenAIBilling);
 $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.textContent='Prüfe Anmeldung …';if(!cfg.apiBaseUrl){el.textContent='Worker-URL fehlt';return;}if(!session?.access_token){el.textContent='Bitte erneut anmelden';return;}try{
  const api=await fetch(cfg.apiBaseUrl+'/api/v1/me',{headers:{Authorization:'Bearer '+session.access_token}});
  if(!api.ok){el.textContent='API-Anmeldung fehlgeschlagen ('+api.status+')';return;}
@@ -1108,7 +1132,7 @@ async function loadLatestCoachAnalysis(){
   const result=await response.json();
   if(!response.ok)throw new Error(result.message||result.error||('HTTP '+response.status));
   if(!result.found){renderOverviewRecommendation('');status.textContent='Noch keine gespeicherte Analyse vorhanden. Du kannst eine neue Wochenanalyse erstellen.';return;}
-  renderCoachReport(output,result);
+  renderCoachReport(output,result);loadOpenAIBilling();
   renderOverviewRecommendation(result.analysis||'',result);
   renderCalendarTrainingSchedule(result.training_schedule||[]);
   const created=formatCoachDateTime(result.created_at),healthUpdated=formatCoachDateTime(result.health_data_updated_at);
