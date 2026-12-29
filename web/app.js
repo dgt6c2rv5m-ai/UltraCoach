@@ -307,7 +307,7 @@ async function loadGarminMetricsDevelopment(){
  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
  const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
  const median=arr=>{const v=arr.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
- const val=(a,k)=>{const n=Number(a.raw_data?.[k]);return Number.isFinite(n)&&n>0?n:null;};
+ const val=(a,k)=>{const raw=a.raw_data?.[k];if(raw==null||raw==='')return null;const n=Number(raw);return Number.isFinite(n)?n:null;};
  const dateKey=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(d));
  const pace=s=>{if(!Number.isFinite(s)||s<=0)return'–';const n=Math.round(1000/s*60);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+' min/km';};
  try{
