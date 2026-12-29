@@ -308,6 +308,39 @@ async function syncRecentGarminHealth(user,token,env,request){
  return json({fromDate,toDate,saved:rows.length,metrics:[...new Set(rows.map(r=>r.metric_type))],ranges:ranges.length,fetchedAt,skipped:false,complete:true,message:rows.length+" Garmin-Gesundheitsdatenbereiche aktualisiert."});
 }
 
+async function loadOpenAIBilling(user,token,env){
+ if(!env.OPENAI_ADMIN_KEY)return json({configured:false,message:"OPENAI_ADMIN_KEY fehlt im Cloudflare Worker."},200);
+ const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token};
+ const q=new URLSearchParams({select:"created_at,model,details",analysis_type:"eq.weekly",order:"created_at.desc",limit:"1"});
+ const latestResponse=await fetch(env.SUPABASE_URL+"/rest/v1/coach_analyses?"+q,{headers});
+ if(!latestResponse.ok)return json({error:"billing_latest_analysis_read_failed",status:latestResponse.status},502);
+ const latest=(await latestResponse.json())?.[0]||null;
+ const now=new Date(),monthStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+ const params=new URLSearchParams({start_time:String(Math.floor(monthStart.getTime()/1000)),end_time:String(Math.floor(now.getTime()/1000)),bucket_width:"1d",limit:"1800"});
+ let page=null,total=0,currency="usd",lineItems={},days=0;
+ for(let i=0;i<10;i++){
+  if(page)params.set("page",page);
+  const response=await fetch("https://api.openai.com/v1/organization/costs?"+params.toString(),{headers:{Authorization:"Bearer "+env.OPENAI_ADMIN_KEY,Accept:"application/json"}});
+  if(!response.ok){const detail=(await response.text()).slice(0,400);return json({configured:true,error:"openai_costs_unavailable",status:response.status,detail},502);}
+  const data=await response.json();
+  for(const bucket of data.data||[]){days++;for(const item of bucket.results||[]){const amount=Number(item.amount?.value)||0;total+=amount;currency=item.amount?.currency||currency;const key=item.line_item||item.model||"other";lineItems[key]=(lineItems[key]||0)+amount;}}
+  if(!data.has_more||!data.next_page)break;
+  page=data.next_page;
+ }
+ const usage=latest?.details?.openai_usage||null;
+ let latestEstimate=null;
+ if(usage){
+  const model=String(usage.model||latest.model||"");
+  const rates={"gpt-6.2-sol":{input:2,output:10,cached:0.1},"gpt-6.2-astra":{input:8,output:40,cached:0.4},"gpt-6.1-terra":{input:1,output:5,cached:0.05},"gpt-6-luna":{input:0.1,output:0.5,cached:0.01}};
+  const rate=rates[model];
+  if(rate){
+   const input=Number(usage.input_tokens)||0,output=Number(usage.output_tokens)||0,cached=Math.min(input,Number(usage.cached_input_tokens)||0);
+   latestEstimate=((input-cached)*rate.input+cached*rate.cached+output*rate.output)/1000000;
+  }
+ }
+ return json({configured:true,month_start:monthStart.toISOString(),month_cost:total,currency,line_items:Object.entries(lineItems).map(([name,value])=>({name,cost:value})).sort((a,b)=>b.cost-a.cost),latest_analysis:latest?{created_at:latest.created_at,model:latest.model,usage,estimated_cost:latestEstimate}:null,reported_days:days,updated_at:now.toISOString()},200);
+}
+
 async function loadLatestCoachAnalysis(user,token,env){
  const headers={apikey:env.SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`};
  const analysisResponse=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses?select=id,period_start,period_end,summary,details,model,created_at&analysis_type=eq.weekly&order=created_at.desc&limit=1`,{headers});
@@ -327,7 +360,7 @@ async function loadLatestCoachAnalysis(user,token,env){
  const weekMap=new Map(weeks.map(x=>[x.week_start,x]));
  for(const a of activities){const d=new Date(a.started_at);if(Number.isNaN(d.getTime()))continue;const key=monday(d).toISOString().slice(0,10),bucket=weekMap.get(key);if(!bucket)continue;bucket.sessions++;bucket.total_hours+=(Number(a.duration_seconds)||0)/3600;bucket.elevation_m+=Number(a.elevation_gain_m)||0;if(/run|running|trail_run|treadmill/i.test(String(a.activity_type||"")))bucket.run_km+=(Number(a.distance_m)||0)/1000;}
  const chartData=weeks.map(x=>({...x,run_km:Number(x.run_km.toFixed(1)),total_hours:Number(x.total_hours.toFixed(1)),elevation_m:Math.round(x.elevation_m)}));
- return json({found:true,analysis:latest.summary,training_schedule:latest.details?.training_schedule||[],chart_data:chartData,saved:true,period_start:latest.period_start,period_end:latest.period_end,model:latest.model,created_at:latest.created_at,health_data_updated_at:healthDataUpdatedAt,analysis_outdated:analysisOutdated},200);
+ return json({found:true,analysis:latest.summary,training_schedule:latest.details?.training_schedule||[],chart_data:chartData,saved:true,period_start:latest.period_start,period_end:latest.period_end,model:latest.model,created_at:latest.created_at,openai_usage:latest.details?.openai_usage||null,health_data_updated_at:healthDataUpdatedAt,analysis_outdated:analysisOutdated},200);
 }
 
 async function coachPlanStatus(user,token,env){
@@ -394,10 +427,11 @@ Verteile die Trainingsreize über die Woche: Backyard-Spezifik/Back-to-back, ein
  const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,"Content-Type":"application/json"},body:JSON.stringify({model:env.OPENAI_MODEL||"gpt-6.2-sol",reasoning:{effort:"medium"},instructions,input:"Erstelle eine fundierte Trainings-Wochenanalyse auf Basis dieser Daten. Nutze die Google-Kalendertermine der nächsten 14 Tage ausdrücklich zur zeitlichen Einordnung der Trainingsempfehlungen. Dienste und Urlaub sind feste Einschränkungen; plane keine Trainingseinheiten in Überschneidung mit diesen Terminen. Falls Google-Kalenderdaten fehlen oder der Status nicht connected ist, weise kurz darauf hin und verwende nur die vorhandenen Schichtdaten. Vergleiche die letzten 7 Tage mit den vorherigen Wochen, bewerte die Gesamtbelastung über alle Sportarten, Regeneration und Gesundheitsdaten, benenne Datenlücken und gib eine konkrete flexible Empfehlung für die nächsten 7 Tage. Nutze klare Abschnitte: 1. Wochenfazit 2. Belastung und Entwicklung 3. Regeneration/Gesundheit 4. Konkrete nächste Woche 5. Was noch fehlt. Bei ganztägigen Google-Terminen ist start inklusive und end exklusiv; end_inclusive bezeichnet den letzten belegten Urlaubstag. Vergleiche den bisherigen Trainingsplan aus previous_training_schedule mit inzwischen absolvierten Aktivitäten und aktuellen Kalenderdaten. Bereits absolvierte Einheiten sind erledigt und dürfen nicht erneut eingeplant oder verschoben werden. Plane nur noch nicht absolvierte, künftig sinnvolle Einheiten. Liegt eine geplante Einheit in der Vergangenheit und es gibt keine passende Aktivität, bewerte sie als ausgefallen und verschiebe sie nicht automatisch. Erstelle zusätzlich am Ende genau einen JSON-Codeblock mit einem Objekt der Form {\"training_schedule\":[{\"date\":\"YYYY-MM-DD\",\"start_time\":\"HH:MM\",\"duration_minutes\":120,\"title\":\"Langer Lauf\",\"description\":\"Konkreter Ablauf mit Umfang, Intensität und einzelnen Abschnitten\",\"reason\":\"Warum dieser Zeitpunkt zur Schichtfolge passt\"}]}. Plane nur sinnvolle Einheiten für die nächsten 7 Kalendertage, maximal 5, keine Termine während Diensten oder Urlaub und keine unrealistischen Doppelbelastungen. Die Uhrzeit muss ein konkreter lokaler Beginn sein, die Dauer eine plausible ganze Minutenzahl. Die Beschreibung enthält ausschließlich den konkreten Trainingsablauf, nicht die Wochenanalyse. Wenn keine Einheit sinnvoll planbar ist, gib ein leeres Array aus. Keine zusätzlichen JSON-Felder. Daten:\n"+JSON.stringify(promptData),store:false})});
  if(!response.ok){const detail=(await response.text()).slice(0,700);return json({error:"openai_request_failed",status:response.status,detail},502);}
  const result=await response.json();
+ const openaiUsage=result.usage?{model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol",input_tokens:result.usage.input_tokens||0,output_tokens:result.usage.output_tokens||0,cached_input_tokens:result.usage.input_tokens_details?.cached_tokens||0,total_tokens:result.usage.total_tokens||0}:null;
  let answer=result.output_text||((result.output||[]).flatMap(item=>item.content||[]).filter(c=>c.type==="output_text").map(c=>c.text).join("\n"));
  if(!answer)return json({error:"openai_empty_response"},502);
  let trainingSchedule=[];const planBlock=answer.match(/```json\s*([\s\S]*?)```/i);if(planBlock){try{const parsed=JSON.parse(planBlock[1]);trainingSchedule=Array.isArray(parsed.training_schedule)?parsed.training_schedule.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))&&/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.start_time||""))&&Number.isInteger(Number(x.duration_minutes))&&Number(x.duration_minutes)>0&&String(x.title||"").trim()&&String(x.description||"").trim()).slice(0,5):[];answer=answer.replace(planBlock[0],"").trim();}catch(e){trainingSchedule=[];}}
- const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses`,{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:user.id,period_start:startDate,period_end:end,analysis_type:"weekly",summary:answer,details:{activity_count:safeActivities.length,health_records:health.length,notes:notes.length,shift_events:shifts.length,training_schedule:trainingSchedule,plan_snapshot:{captured_at:new Date().toISOString(),calendar_signature:calendarSignature,activity_ids:activitySnapshot}},model:result.model||env.OPENAI_MODEL||"gpt-6-luna"})});
+ const saved=await fetch(`${env.SUPABASE_URL}/rest/v1/coach_analyses`,{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:user.id,period_start:startDate,period_end:end,analysis_type:"weekly",summary:answer,details:{activity_count:safeActivities.length,health_records:health.length,notes:notes.length,shift_events:shifts.length,training_schedule:trainingSchedule,openai_usage:openaiUsage,plan_snapshot:{captured_at:new Date().toISOString(),calendar_signature:calendarSignature,activity_ids:activitySnapshot}},model:result.model||env.OPENAI_MODEL||"gpt-6-luna"})});
  if(!saved.ok){const detail=(await saved.text()).slice(0,500);return json({error:"analysis_save_failed",message:"Analyse erstellt, konnte aber nicht gespeichert werden.",detail,analysis:answer,period_start:startDate,period_end:end,model:result.model||env.OPENAI_MODEL||"gpt-6.2-sol"},502);}
  const monday=d=>{const x=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x;};
  const thisMonday=monday(new Date(end+"T12:00:00Z"));
@@ -752,6 +786,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/v1/garmin/gear/check"&&request.method==="POST"){let bearer;try{bearer=await getGarminToken(env);}catch(e){return withCors(json({error:e.message||"garmin_auth_failed"},502),headers);}const result=await checkGarminRunGear(user,token,env,bearer,[]);if(result.warning)return withCors(json({error:result.warning},502),headers);return withCors(json({checked:result.checked,attempted:result.attempted,missing:result.missing.length,failed_count:result.failed.length,failed:result.failed.slice(0,5),checked_at:new Date().toISOString()},result.failed.length?502:200),headers);}
  if(url.pathname==="/api/v1/garmin/health/import"&&request.method==="POST")return withCors(await importGarminHealth(user,token,env,request),headers);
  if(url.pathname==="/api/v1/garmin/health/sync"&&request.method==="POST")return withCors(await syncRecentGarminHealth(user,token,env,request),headers);
+ if(url.pathname==="/api/v1/openai/billing"&&request.method==="GET")return withCors(await loadOpenAIBilling(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/latest"&&request.method==="GET")return withCors(await loadLatestCoachAnalysis(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/plan-status"&&request.method==="GET")return withCors(await coachPlanStatus(user,token,env),headers);
  if(url.pathname==="/api/v1/coach/weekly"&&request.method==="POST")return withCors(await generateCoachAnalysis(user,token,env),headers);
