@@ -3,7 +3,7 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
-function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
+function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
@@ -299,6 +299,71 @@ async function loadPerformanceDevelopment(){
   volChart.innerHTML=vm.length?vm.map(([m,km])=>'<div class="perf-volume-row"><span>'+m+'</span><div><i style="width:'+Math.max(2,Math.min(100,km/Math.max(...vm.map(x=>x[1]),1)*100))+'%"></i></div><strong>'+km.toFixed(0)+' km</strong></div>').join(''):'<p class="muted">Keine Laufdaten im Zeitraum.</p>';
   note.textContent='Vergleichsregeln: Start und Ziel jeweils höchstens 350 m entfernt, Distanz maximal 15 % Unterschied, Höhenmeter maximal 30 % bzw. mindestens 35 m Unterschied und Durchschnittspuls ±5 bpm. Pace aus Gesamtzeit / Distanz. '+comparisons.length+' passende Wiederholungsvergleiche aus '+routeData.length+' Läufen; gleiche Richtung wird vorausgesetzt. Wetter, Untergrund und Schichtmüdigkeit sind nicht normalisiert.';
  }catch(e){chart.innerHTML='<p class="muted">Leistungsentwicklung nicht verfügbar: '+escapeHtml(e.message||'Fehler')+'</p>';}
+}
+
+
+let runningDynamicsRange='all',runningDynamicsMetric='gct';
+async function loadRunningDynamicsDevelopment(){
+ const root=$('#running-dynamics-development');if(!root||!supabase||!session)return;
+ const note=$('#rd-note'),chart=$('#rd-chart');
+ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ const definitions={
+  gct:{key:'avgGroundContactTime',label:'Bodenkontaktzeit',unit:'ms',digits:0,better:'lower'},
+  balance:{key:'avgGroundContactBalance',label:'Bodenkontaktbalance',unit:'% links',digits:1,better:'center'},
+  vo:{key:'avgVerticalOscillation',label:'Vertikale Bewegung',unit:'cm',digits:1,better:'context'},
+  vr:{key:'avgVerticalRatio',label:'Vertical Ratio',unit:'%',digits:2,better:'context'},
+  stride:{key:'avgStrideLength',label:'Schrittlänge',unit:'cm',digits:1,better:'context'},
+  cadence:{key:'averageRunningCadenceInStepsPerMinute',label:'Schrittfrequenz',unit:'spm',digits:0,better:'context'},
+  power:{key:'avgPower',label:'Laufleistung',unit:'W',digits:0,better:'context'}
+ };
+ try{
+  let rows=[],offset=0;
+  while(true){
+   const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').eq('source','garmin').order('started_at',{ascending:true}).range(offset,offset+999);
+   if(error)throw error;
+   rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>=10000)break;
+  }
+  const runs=rows.filter(a=>/run|running|trail_run|treadmill|ultra_run/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000);
+  const number=(a,key)=>{const n=Number(a.raw_data?.[key]);return Number.isFinite(n)&&n>0?n:null;};
+  const all={};for(const [id,d] of Object.entries(definitions))all[id]=runs.filter(a=>number(a,d.key)!=null);
+  const count=id=>all[id].length;
+  set('#rd-coverage',runs.length.toLocaleString('de-DE')+' Läufe · '+runs.filter(a=>count('gct')&&number(a,definitions.gct.key)!=null).length.toLocaleString('de-DE')+' mit Laufdynamik');
+  set('#rd-gct',count('gct')?median(all.gct.map(a=>number(a,definitions.gct.key))).toFixed(0)+' ms':'–');
+  set('#rd-balance',count('balance')?median(all.balance.map(a=>number(a,definitions.balance.key))).toFixed(1).replace('.',',')+' %':'–');
+  set('#rd-vo',count('vo')?median(all.vo.map(a=>number(a,definitions.vo.key))).toFixed(1).replace('.',',')+' cm':'–');
+  set('#rd-stride',count('stride')?median(all.stride.map(a=>number(a,definitions.stride.key))).toFixed(1).replace('.',',')+' cm':'–');
+  const metric=()=>definitions[runningDynamicsMetric]||definitions.gct;
+  const median=values=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
+  const percentile=(values,p)=>{const v=values.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;return v[Math.min(v.length-1,Math.floor((v.length-1)*p))];};
+  const fmt=(n,d)=>n==null?'–':n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const render=()=>{
+   const def=metric(),values=all[runningDynamicsMetric]||[];
+   const cutoff=runningDynamicsRange==='all'?0:Date.now()-Number(runningDynamicsRange)*365.25*86400000;
+   const selected=values.filter(a=>Date.parse(a.started_at)>=cutoff);
+   const monthly=new Map();
+   selected.forEach(a=>{const key=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date(a.started_at));if(!monthly.has(key))monthly.set(key,[]);monthly.get(key).push(number(a,def.key));});
+   const points=[...monthly.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,v])=>({month,value:median(v),n:v.length}));
+   if(points.length<2){chart.innerHTML='<p class="muted">Für diese Kennzahl liegen im gewählten Zeitraum noch zu wenige Monatswerte vor.</p>';}
+   else{
+    const w=760,h=230,pad=42,vals=points.map(p=>p.value),lo=Math.min(...vals),hi=Math.max(...vals),span=Math.max(hi-lo,def.digits?0.2:2),min=lo-span*.15,max=hi+span*.15;
+    const coords=points.map((p,i)=>({x:pad+i/(points.length-1)*(w-pad*2),y:h-pad-(p.value-min)/(max-min)*(h-pad*2)}));
+    const line=coords.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
+    chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+def.label+' monatlicher Median"><polyline points="'+line+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+coords.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#f2f0eb"><title>'+points[i].month+': '+fmt(points[i].value,def.digits)+' '+def.unit+' · '+points[i].n+' Läufe</title></circle>').join('')+'<text x="'+pad+'" y="17" fill="#91a5b5" font-size="11">'+fmt(max,def.digits)+' '+def.unit+'</text><text x="'+pad+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11">'+points[0].month+'</text><text x="'+(w-pad)+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11" text-anchor="end">'+points[points.length-1].month+'</text></svg>';
+   }
+   const nums=selected.map(a=>number(a,def.key)).filter(Number.isFinite),recent=nums.slice(-30);
+   set('#rd-current',fmt(median(recent),def.digits)+' '+def.unit);
+   set('#rd-range-count',selected.length.toLocaleString('de-DE')+' Läufe mit Messwert');
+   set('#rd-p10',fmt(percentile(nums,.1),def.digits));
+   set('#rd-median',fmt(median(nums),def.digits));
+   set('#rd-p90',fmt(percentile(nums,.9),def.digits));
+   const b=definitions.balance;
+   set('#rd-balance-coverage',count('balance').toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen');
+   note.textContent='Monatliche Mediane statt einzelner Spitzenwerte. Gesamtbestand: '+count(runningDynamicsMetric).toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen mit diesem Messwert. Die jüngste Kennzahl fasst maximal 30 aufgezeichnete Läufe zusammen. Pace, Gelände, Steigung, Schuh und Sensorbedingungen werden noch nicht normalisiert.';
+  };
+  root.querySelectorAll('[data-rd-metric]').forEach(b=>{b.classList.toggle('active',b.dataset.rdMetric===runningDynamicsMetric);if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{runningDynamicsMetric=b.dataset.rdMetric;root.querySelectorAll('[data-rd-metric]').forEach(x=>x.classList.toggle('active',x===b));render();});}});
+  root.querySelectorAll('[data-rd-range]').forEach(b=>{b.classList.toggle('active',b.dataset.rdRange===runningDynamicsRange);if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{runningDynamicsRange=b.dataset.rdRange;root.querySelectorAll('[data-rd-range]').forEach(x=>x.classList.toggle('active',x===b));render();});}});
+  render();
+ }catch(e){chart.innerHTML='<p class="muted">Laufdynamik konnte nicht geladen werden: '+escapeHtml(e.message||'Fehler')+'</p>';set('#rd-coverage','Auswertung fehlgeschlagen');}
 }
 
 async function loadDashboard(mode=dashboardMode){
