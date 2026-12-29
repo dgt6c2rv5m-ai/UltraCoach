@@ -3,6 +3,17 @@ const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
 if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
+
+function svgAxisMarkup({width,height,left,right,top,bottom,yMin,yMax,yTicks=5,yFormat=x=>String(Math.round(x)),xTicks=[],xTitle='Monat',yTitle=''}) {
+ const plotH=height-top-bottom,plotW=width-left-right;
+ const grid=Array.from({length:yTicks},(_,i)=>{const ratio=i/(yTicks-1),y=top+ratio*plotH,value=yMax-ratio*(yMax-yMin);return '<line x1="'+left+'" y1="'+y.toFixed(1)+'" x2="'+(width-right)+'" y2="'+y.toFixed(1)+'" stroke="#344657" stroke-width="1"/><text x="'+(left-9)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" fill="#a8b7c5" font-size="11">'+yFormat(value)+'</text>';}).join('');
+ const x= xTicks.map(t=>'<line x1="'+t.x.toFixed(1)+'" y1="'+(height-bottom)+'" x2="'+t.x.toFixed(1)+'" y2="'+(height-bottom+4)+'" stroke="#8fa2b4"/><text x="'+t.x.toFixed(1)+'" y="'+(height-bottom+18)+'" text-anchor="middle" fill="#a8b7c5" font-size="11">'+t.label+'</text>').join('');
+ const yMid=top+plotH/2;
+ return grid+'<line x1="'+left+'" y1="'+top+'" x2="'+left+'" y2="'+(height-bottom)+'" stroke="#8fa2b4"/><line x1="'+left+'" y1="'+(height-bottom)+'" x2="'+(width-right)+'" y2="'+(height-bottom)+'" stroke="#8fa2b4"/>'+x+'<text x="'+(left+plotW/2)+'" y="'+(height-3)+'" text-anchor="middle" fill="#c0ccd6" font-size="11">'+xTitle+'</text>'+(yTitle?'<text transform="translate(13 '+yMid+') rotate(-90)" text-anchor="middle" fill="#c0ccd6" font-size="11">'+yTitle+'</text>':'');
+}
+function chartMonthLabel(value){const m=String(value||'').match(/^(\\d{4})-(\\d{2})/);return m?m[2]+'.'+m[1].slice(2):String(value||'');}
+function chartDateTicks(points,xFor){if(!points.length)return[];const count=Math.min(5,points.length),indices=[...new Set(Array.from({length:count},(_,i)=>Math.round(i*(points.length-1)/(count-1||1))))];return indices.map(i=>({x:xFor(i),label:chartMonthLabel(points[i].date||points[i].month||points[i].r?.dateLabel)}));}
+
 function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
@@ -196,12 +207,13 @@ async function loadFitnessDevelopment(){
    const years=fitnessRange==='all'?null:Number(fitnessRange),cutoff=years?Date.now()-years*365.25*86400000:0;
    const points=series.filter(p=>Date.parse(p.date+'T12:00:00Z')>=cutoff);
    if(points.length<2){chart.innerHTML='<p class="muted">Für diesen Zeitraum liegen zu wenige Datenpunkte vor.</p>';return;}
-   const w=760,h=210,pad=30,max=Math.max(1,...points.map(p=>p.fitness))*1.08;
-   const coords=points.map((p,i)=>({x:pad+i/(points.length-1)*(w-pad*2),y:h-pad-(p.fitness/max)*(h-pad*2)}));
+   const w=760,h=250,L=62,R=20,T=22,B=52,rawMin=Math.min(...points.map(p=>p.fitness)),rawMax=Math.max(...points.map(p=>p.fitness)),span=Math.max(2,rawMax-rawMin),yMin=Math.max(0,Math.floor((rawMin-span*.12)/5)*5),yMax=Math.ceil((rawMax+span*.12)/5)*5;
+   const xFor=i=>L+i/(points.length-1)*(w-L-R),yFor=v=>h-B-(v-yMin)/(yMax-yMin)*(h-T-B);
+   const coords=points.map((p,i)=>({x:xFor(i),y:yFor(p.fitness)}));
    const line=coords.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
-   const area='M '+coords[0].x+' '+(h-pad)+' L '+coords.map(p=>p.x+' '+p.y).join(' L ')+' L '+coords[coords.length-1].x+' '+(h-pad)+' Z';
-   const firstLabel=points[0].date.slice(0,7),lastLabel=points[points.length-1].date.slice(0,7);
-   chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Fitness-Verlauf über '+points.length+' Wochen"><defs><linearGradient id="fitnessFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f47721" stop-opacity=".35"/><stop offset="1" stop-color="#f47721" stop-opacity="0"/></linearGradient></defs><path d="'+area+'" fill="url(#fitnessFill)"/><polyline points="'+line+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="'+pad+'" y="15" fill="#91a5b5" font-size="11">'+max.toFixed(0)+' Punkte</text><text x="'+pad+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11">'+firstLabel+'</text><text x="'+(w-pad)+'" y="'+(h-5)+'" fill="#91a5b5" font-size="11" text-anchor="end">'+lastLabel+'</text></svg>';
+   const area='M '+coords[0].x+' '+(h-B)+' L '+coords.map(p=>p.x+' '+p.y).join(' L ')+' L '+coords[coords.length-1].x+' '+(h-B)+' Z';
+   const ticks=chartDateTicks(points,xFor);
+   chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Fitness-Verlauf mit Monats- und Fitnessachsen">'+svgAxisMarkup({width:w,height:h,left:L,right:R,top:T,bottom:B,yMin,yMax,yTicks:5,yFormat:v=>v.toFixed(0),xTicks:ticks,xTitle:"Monat",yTitle:"Fitness-Punkte"})+'<defs><linearGradient id="fitnessFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f47721" stop-opacity=".35"/><stop offset="1" stop-color="#f47721" stop-opacity="0"/></linearGradient></defs><path d="'+area+'" fill="url(#fitnessFill)"/><polyline points="'+line+'" fill="none" stroke="#f47721" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   };
   root.querySelectorAll('[data-fitness-range]').forEach(b=>b.classList.toggle('active',b.dataset.fitnessRange===fitnessRange));
   root.querySelectorAll('[data-fitness-range]').forEach(b=>{if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{fitnessRange=b.dataset.fitnessRange;root.querySelectorAll('[data-fitness-range]').forEach(x=>x.classList.toggle('active',x===b));renderChart();});}});
