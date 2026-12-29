@@ -355,8 +355,9 @@ async function loadRunningDynamicsDevelopment(){
    set('#rd-p10',fmt(percentile(nums,.1),def.digits));
    set('#rd-median',fmt(median(nums),def.digits));
    set('#rd-p90',fmt(percentile(nums,.9),def.digits));
-      set('#rd-balance-coverage',count('balance').toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen');
-   note.textContent='Monatliche Mediane statt einzelner Spitzenwerte. Gesamtbestand: '+count(runningDynamicsMetric).toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen mit diesem Messwert. Die jüngste Kennzahl fasst maximal 30 aufgezeichnete Läufe zusammen. Pace, Gelände, Steigung, Schuh und Sensorbedingungen werden noch nicht normalisiert.';
+      const balanceLatest=all.balance.length?new Date(all.balance[all.balance.length-1].started_at):null;
+   set('#rd-balance-coverage',count('balance').toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen'+(balanceLatest?' · zuletzt '+balanceLatest.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}):''));
+   note.textContent='Monatliche Mediane statt einzelner Spitzenwerte. Gesamtbestand: '+count(runningDynamicsMetric).toLocaleString('de-DE')+' von '+runs.length.toLocaleString('de-DE')+' Läufen mit diesem Messwert. Die Links-rechts-Balance ist nur für ältere Läufe bis '+(balanceLatest?balanceLatest.toLocaleDateString('de-DE'):'nicht verfügbar')+' vorhanden. Pace, Gelände, Steigung, Schuh und Sensorbedingungen werden noch nicht normalisiert.';
   };
   root.querySelectorAll('[data-rd-metric]').forEach(b=>{b.classList.toggle('active',b.dataset.rdMetric===runningDynamicsMetric);if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{runningDynamicsMetric=b.dataset.rdMetric;root.querySelectorAll('[data-rd-metric]').forEach(x=>x.classList.toggle('active',x===b));render();});}});
   root.querySelectorAll('[data-rd-range]').forEach(b=>{b.classList.toggle('active',b.dataset.rdRange===runningDynamicsRange);if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>{runningDynamicsRange=b.dataset.rdRange;root.querySelectorAll('[data-rd-range]').forEach(x=>x.classList.toggle('active',x===b));render();});}});
