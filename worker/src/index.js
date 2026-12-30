@@ -445,11 +445,22 @@ Der Ton ist klar, ruhig und direkt. Schreibe so, dass der Athlet die nächste Ha
  const parsed=JSON.parse(planBlock[1]),candidate=Array.isArray(parsed.training_schedule)?parsed.training_schedule:[];
  const berlinToday=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
  const valid=candidate.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))&&String(x.date)>berlinToday&&/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.start_time||""))&&Number.isInteger(Number(x.duration_minutes))&&Number(x.duration_minutes)>0&&String(x.title||"").trim()&&String(x.description||"").trim());
- const activityDates=new Set(safeActivities.filter(a=>a.date).map(a=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(a.date))));
+ const activityKeys=safeActivities.filter(a=>a.date).map(a=>({date:new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(a.date)),type:String(a.type||"").toLowerCase()}));
  trainingSchedule=valid.filter(x=>{
-  if(activityDates.has(x.date))return false;
+  const wanted=String(x.title+" "+x.description).toLowerCase();
+  const alreadyDone=activityKeys.some(a=>a.date===x.date&&(
+   (/kraft|strength|gym|core/.test(wanted)&&/strength|kraft|gym/.test(a.type))||
+   (/rad|bike|cycling|fahrrad/.test(wanted)&&/cycl|bike|rad/.test(a.type))||
+   (/lauf|run|intervall|tempo/.test(wanted)&&/run|lauf|running|trail/.test(a.type))||
+   (/schwimm|swim/.test(wanted)&&/swim|schwimm/.test(a.type))
+  ));
+  if(alreadyDone)return false;
   const start=new Date(x.date+"T"+x.start_time+":00+01:00"),finish=new Date(start.getTime()+Number(x.duration_minutes)*60000);
-  return !calendarShiftEvents.some(ev=>{const es=new Date(ev.start),ee=new Date(ev.end);return Number.isFinite(es.getTime())&&Number.isFinite(ee.getTime())&&start<ee&&finish>es||ev.all_day&&String(x.date)>=String(ev.start).slice(0,10)&&String(x.date)<String(ev.end_inclusive||ev.end).slice(0,10);});
+  return !calendarShiftEvents.some(ev=>{
+   if(ev.all_day)return String(x.date)>=String(ev.start).slice(0,10)&&String(x.date)<String(ev.end).slice(0,10);
+   const es=new Date(ev.start),ee=new Date(ev.end);
+   return Number.isFinite(es.getTime())&&Number.isFinite(ee.getTime())&&start<ee&&finish>es;
+  });
  }).slice(0,5);
  answer=answer.replace(planBlock[0],"").trim();
  }catch(e){trainingSchedule=[];}}
