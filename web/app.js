@@ -1177,15 +1177,33 @@ async function loadLatestCoachAnalysis(){
  }catch(e){status.textContent='Gespeicherte Analyse konnte nicht geladen werden: '+(e.message||'Unbekannter Fehler');}
 }
 let currentTrainingSchedule=[];
+function trainingSportMeta(item){
+ const source=[item.title,item.description].filter(Boolean).join(' ').toLowerCase();
+ if(/kraft|strength|gym|core|rumpf/.test(source))return {icon:'🏋️',label:'Kraft',kind:'strength'};
+ if(/rad|bike|cycling|fahrrad/.test(source))return {icon:'🚴',label:'Rad',kind:'bike'};
+ if(/schwimm|swim/.test(source))return {icon:'🏊',label:'Schwimmen',kind:'swim'};
+ if(/wandern|hike/.test(source))return {icon:'🥾',label:'Wandern',kind:'hike'};
+ if(/pause|regeneration|ruhe|rest/.test(source))return {icon:'🌿',label:'Regeneration',kind:'recovery'};
+ return {icon:'🏃',label:'Laufen',kind:'run'};
+}
 function renderCalendarTrainingSchedule(schedule){
  currentTrainingSchedule=Array.isArray(schedule)?schedule:[];
  const box=$('#calendar-training-schedule');if(!box)return;
  if(!currentTrainingSchedule.length){box.innerHTML='<p class="calendar-empty">Noch kein konkreter Trainingsplan vorhanden. Erstelle eine neue Wochenanalyse; UltraCoach plant dann einzelne Einheiten passend zu deinen Diensten und Urlaubstagen.</p>';return;}
- box.innerHTML='<div class="calendar-schedule-approval"><p>Der Plan ist ein Vorschlag. Erst nach deiner Bestätigung werden die Termine in den Kalender „Training“ geschrieben.</p><button type="button" id="calendar-approve-all">Alle vorgeschlagenen Termine übernehmen</button><p id="calendar-approve-status" class="calendar-schedule-status" role="status"></p></div><div class="calendar-schedule-items">'+currentTrainingSchedule.map((item,i)=>{
-  const d=new Date(item.date+'T12:00:00'),date=d.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'});
-  const duration=Number(item.duration_minutes)||0;
-  return '<article class="calendar-schedule-item"><div class="calendar-schedule-meta"><strong>'+escapeHtml(date)+' · '+escapeHtml(item.start_time||'')+'</strong><span>'+duration+' min</span></div><h5>'+escapeHtml(item.title||'Training')+'</h5><p>'+escapeHtml(item.description||'')+'</p>'+(item.reason?'<small>'+escapeHtml(item.reason)+'</small>':'')+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+i+'">Diesen Termin in „Training“ übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+i+'" role="status"></p></article>';
- }).join('')+'</div>';
+ const sorted=currentTrainingSchedule.map((item,index)=>({...item,_index:index})).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.start_time||'').localeCompare(b.start_time||''));
+ const groups=new Map();
+ sorted.forEach(item=>{const key=item.date||'ohne-datum';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});
+ const days=[...groups.entries()].map(([date,items])=>{
+  const d=date==='ohne-datum'?null:new Date(date+'T12:00:00');
+  const label=d?d.toLocaleDateString('de-DE',{weekday:'short'}):'Termin';
+  const dateLabel=d?d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'Datum offen';
+  const total=items.reduce((sum,x)=>sum+(Number(x.duration_minutes)||0),0);
+  return '<article class="week-plan-day"><div class="week-plan-day-head"><span class="week-plan-weekday">'+escapeHtml(label)+'</span><strong>'+escapeHtml(dateLabel)+'</strong><span class="week-plan-day-total">'+(total?total+' min':'')+'</span></div><div class="week-plan-day-sessions">'+items.map(item=>{
+   const meta=trainingSportMeta(item),duration=Number(item.duration_minutes)||0;
+   return '<div class="week-plan-session '+meta.kind+'"><div class="week-plan-sport-icon" aria-hidden="true">'+meta.icon+'</div><div class="week-plan-session-copy"><div class="week-plan-session-meta"><span>'+meta.label+'</span><span>'+(item.start_time?escapeHtml(item.start_time)+' · ':'')+(duration?duration+' min':'Dauer offen')+'</span></div><h4>'+escapeHtml(item.title||'Training')+'</h4><p>'+escapeHtml(item.description||'')+'</p>'+(item.reason?'<small>'+escapeHtml(item.reason)+'</small>':'')+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+item._index+'">In „Training“ übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+item._index+'" role="status"></p></div></div>';
+  }).join('')+'</div></article>';
+ }).join('');
+ box.innerHTML='<div class="week-plan-toolbar"><div><strong>'+groups.size+' Trainingstage</strong><span>'+currentTrainingSchedule.length+' geplante Einheiten</span></div><span class="week-plan-draft">Vorschlag · noch nicht im Kalender</span></div><div class="week-plan-grid">'+days+'</div><div class="calendar-schedule-approval"><p>Einheiten bleiben Vorschläge, bis du sie bestätigst. Du kannst einzelne Termine übernehmen oder den gesamten Plan auf einmal speichern.</p><button type="button" id="calendar-approve-all">Alle Einheiten in „Training“ übernehmen</button><p id="calendar-approve-status" class="calendar-schedule-status" role="status"></p></div>';
 }
 async function saveSuggestedTraining(item,status){
  if(!session?.access_token)throw new Error('Bitte melde dich erneut an.');
