@@ -1202,15 +1202,25 @@ function renderTrainingSessionVisual(item){
   else if(/intervall|hauptteil|tempoabschnitt|wiederhol/.test(low))phase='Hauptteil';
   else if(/trabpause|gehpause|pause|erholung|locker dazwischen/.test(low))phase='Pause';
   else if(/auslaufen|cool.?down|abwärm/.test(low))phase='Cool-down';
-  if(phase&&!phases.some(x=>x.phase===phase&&x.text===line))phases.push({phase,text:line});
+  if(phase&&!phases.some(x=>x.phase===phase&&x.text===line)){
+   const repeated=[...line.matchAll(/(\d+)\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(min(?:uten)?|sek(?:unden)?)\b/gi)];
+   let explicitMinutes=repeated.reduce((sum,m)=>sum+Number(m[1])*Number(m[2].replace(',','.'))*(m[3].toLowerCase().startsWith('sek')?1/60:1),0);
+   const remainder=line.replace(/(\d+)\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(min(?:uten)?|sek(?:unden)?)\b/gi,' ');
+   explicitMinutes+=[...remainder.matchAll(/(\d+(?:[.,]\d+)?)\s*(min(?:uten)?|sek(?:unden)?)\b/gi)].reduce((sum,m)=>sum+Number(m[1].replace(',','.'))*(m[2].toLowerCase().startsWith('sek')?1/60:1),0);
+   phases.push({phase,text:line,minutes:explicitMinutes});
+  }
  });
  const phaseIcon={'Warm-up':'↗','Hauptteil':'⚡','Pause':'Ⅱ','Cool-down':'↘'};
+ const phaseClass={'Warm-up':'warmup','Hauptteil':'work','Pause':'rest','Cool-down':'cooldown'};
+ const allTimed=phases.length>1&&phases.every(x=>x.minutes>0),totalPhaseMinutes=phases.reduce((sum,x)=>sum+x.minutes,0);
+ const profile=phases.length>1?'<div class="session-load-profile"><div class="session-profile-heading"><strong>Belastungsverlauf</strong><small>'+(allTimed?'Zeitanteile aus Beschreibung':'Ablauf · schematisch')+'</small></div><div class="session-profile-bar" role="img" aria-label="Chronologischer Belastungsverlauf">'+phases.map(x=>'<span class="session-profile-segment '+phaseClass[x.phase]+'" style="flex-basis:'+(allTimed?(x.minutes/totalPhaseMinutes*100).toFixed(1):100/phases.length)+'%" title="'+escapeHtml(x.phase+': '+x.text)+'"></span>').join('')+'</div><div class="session-profile-legend">'+phases.map(x=>'<span><i class="'+phaseClass[x.phase]+'"></i>'+x.phase+(allTimed?' · '+(Math.round(x.minutes*10)/10)+' min':'')+'</span>').join('')+'</div></div>':'';
  const phaseMarkup=phases.length?'<div class="session-phase-track">'+phases.map(x=>'<div class="session-phase"><span>'+phaseIcon[x.phase]+'</span><div><small>'+x.phase+'</small><p>'+escapeHtml(x.text)+'</p></div></div>').join('')+'</div>':'';
  const chipMarkup=chips.length?'<div class="session-target-chips">'+chips.map(x=>'<span class="session-target-chip"><small>'+x.label+'</small><strong>'+escapeHtml(x.value)+'</strong></span>').join('')+'</div>':'';
  const focus=reason?'<div class="session-focus"><span>◎</span><div><small>Trainingsziel</small><strong>'+escapeHtml(reason)+'</strong></div></div>':'';
- if(!phaseMarkup&&!chipMarkup&&!focus)return '';
- return '<div class="session-visual">'+focus+chipMarkup+phaseMarkup+'</div>';
+ if(!profile&&!phaseMarkup&&!chipMarkup&&!focus)return '';
+ return '<div class="session-visual">'+focus+chipMarkup+profile+phaseMarkup+'</div>';
 }
+
 function renderCalendarTrainingSchedule(schedule){
  currentTrainingSchedule=Array.isArray(schedule)?schedule:[];
  const box=$('#calendar-training-schedule');if(!box)return;
