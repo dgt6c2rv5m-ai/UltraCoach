@@ -604,3 +604,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .session-details-content,.coach-history-content{padding:0 10px 12px;min-width:0}
 .session-full-description,.session-full-reason{font-size:12px;line-height:1.5;color:#c5d3dd;overflow-wrap:anywhere}
 #next-recommendation .next-recommendation-body p{font-size:15px;line-height:1.5;font-weight:600;margin:8px 0}
+
+/* Final responsive guard: weekly overview is always one column on phones and small tablets */
+@media(max-width:760px){#calendar-training-schedule .week-plan-grid{grid-template-columns:minmax(0,1fr)!important}#calendar-training-schedule .week-plan-day{width:100%;min-width:0}#calendar-training-schedule .week-plan-session-copy{min-width:0}}
