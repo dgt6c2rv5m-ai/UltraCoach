@@ -2,26 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
-if(configured){
- supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}});
- const {data,error}=await supabase.auth.getSession();
- session=data?.session||null;
- if(error)console.warn('UltraCoach: gespeicherte Anmeldung konnte nicht geladen werden.',error);
- supabase.auth.onAuthStateChange((event,nextSession)=>{
-  // Ein verspätetes INITIAL_SESSION ohne Sitzung darf eine gerade erfolgreich
-  // angemeldete Sitzung nicht wieder auf null setzen.
-  if(nextSession){
-   session=nextSession;
-  }else if(event==='SIGNED_OUT'){
-   session=null;
-  }else{
-   return;
-  }
-  // Supabase-Methoden dürfen nicht synchron aus dem Auth-Callback gestartet werden.
-  // Der Dashboard-Aufbau fragt selbst Supabase-Daten ab und wird deshalb entkoppelt.
-  if(event!=='TOKEN_REFRESHED')queueMicrotask(()=>render());
- });
-}
+if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
 
 function svgAxisMarkup({width,height,left,right,top,bottom,yMin,yMax,yTicks=5,yFormat=x=>String(Math.round(x)),xTicks=[],xTitle='Monat',yTitle=''}) {
  const plotH=height-top-bottom,plotW=width-left-right;
@@ -36,34 +17,7 @@ function chartDateTicks(points,xFor){if(!points.length)return[];const count=Math
 function bindChartInspection(root){if(!root)return;const svg=root.querySelector('svg');if(!svg)return;let tip=root.querySelector('.chart-inspection-tooltip');if(!tip){tip=document.createElement('div');tip.className='chart-inspection-tooltip';tip.setAttribute('role','status');tip.hidden=true;root.appendChild(tip);}const points=[...svg.querySelectorAll('circle')].filter(p=>p.querySelector('title'));if(!points.length)return;const show=(point,x,y)=>{tip.textContent=point.querySelector('title').textContent;tip.hidden=false;const rect=root.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(rect.width-190,x-rect.left+12))+'px';tip.style.top=Math.max(8,y-rect.top-42)+'px';};points.forEach(point=>{if(point.dataset.inspectBound)return;point.dataset.inspectBound='1';point.setAttribute('tabindex','0');point.setAttribute('role','img');point.setAttribute('aria-label',point.querySelector('title').textContent);point.addEventListener('pointerenter',e=>show(point,e.clientX,e.clientY));point.addEventListener('pointermove',e=>show(point,e.clientX,e.clientY));point.addEventListener('pointerleave',()=>{tip.hidden=true;});point.addEventListener('focus',()=>{const r=point.getBoundingClientRect();show(point,r.left+r.width/2,r.top);});point.addEventListener('blur',()=>{tip.hidden=true;});});}
 function updateRaceCountdown(){const el=$("#race-countdown-days");if(!el)return;const target=new Date(2027,3,3);const today=new Date();today.setHours(0,0,0,0);el.textContent=String(Math.max(0,Math.ceil((target-today)/86400000)));}
 function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){updateRaceCountdown();loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();loadOpenAIBilling();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
-let authBusy=false;
-async function auth(mode){
- const message=$('#auth-message'),button=$('#auth-form button[type="submit"]');
- if(!supabase){message.textContent='Die Supabase-Konfiguration fehlt noch.';return;}
- if(authBusy)return;
- authBusy=true;if(button){button.disabled=true;button.textContent='Anmeldung läuft …';}
- message.textContent='Anmeldung wird geprüft …';
- try{
-  const email=$('#email').value.trim(),password=$('#password').value;
-  const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});
-  if(res.error)throw res.error;
-  let nextSession=res.data?.session||null;
-  if(mode==='login'&&!nextSession){
-   const check=await supabase.auth.getSession();
-   if(check.error)throw check.error;
-   nextSession=check.data?.session||null;
-  }
-  if(mode==='login'&&!nextSession)throw new Error('Die Anmeldung wurde bestätigt, aber Supabase hat keine aktive Sitzung zurückgegeben. Bitte erneut anmelden.');
-  if(nextSession)session=nextSession;
-  message.textContent=mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Anmeldung erfolgreich.';
-  render();
- }catch(error){
-  console.error('UltraCoach Anmeldung fehlgeschlagen:',error);
-  message.textContent=error?.message||'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';
- }finally{
-  authBusy=false;if(button){button.disabled=false;button.textContent='Anmelden';}
- }
-}
+async function auth(mode){if(!supabase){$('#auth-message').textContent='Die Supabase-Konfiguration fehlt noch.';return;}const email=$('#email').value,password=$('#password').value;const res=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});$('#auth-message').textContent=res.error?res.error.message:(mode==='signup'?'Konto erstellt. Prüfe ggf. deine E-Mails zur Bestätigung.':'Angemeldet.');if(!res.error){session=res.data.session;render();}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
 $('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabview').forEach(x=>x.hidden=x.id!==b.dataset.tab);if(b.dataset.tab==='runningmattes'){populateRunningMattesActivities();renderRunningMattesFeed();}}));
