@@ -593,3 +593,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .week-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .week-plan-day{min-width:0;overflow:hidden}
 }
+
+/* AuDHS-friendly training cards: short preview, details only on request */
+.session-reason-preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:5px 0;color:#c5d3dd;font-size:12px;line-height:1.4}
+.session-details,.coach-history-details{margin:7px 0 2px;border:1px solid rgba(169,223,194,.17);border-radius:10px;background:rgba(8,18,29,.28)}
+.session-details>summary,.coach-history-details>summary{cursor:pointer;list-style:none;padding:9px 11px;color:var(--accent);font-size:12px;font-weight:700}
+.session-details>summary::-webkit-details-marker,.coach-history-details>summary::-webkit-details-marker{display:none}
+.session-details>summary:after,.coach-history-details>summary:after{content:"＋";float:right}
+.session-details[open]>summary:after,.coach-history-details[open]>summary:after{content:"−"}
+.session-details-content,.coach-history-content{padding:0 10px 12px;min-width:0}
+.session-full-description,.session-full-reason{font-size:12px;line-height:1.5;color:#c5d3dd;overflow-wrap:anywhere}
+#next-recommendation .next-recommendation-body p{font-size:15px;line-height:1.5;font-weight:600;margin:8px 0}
