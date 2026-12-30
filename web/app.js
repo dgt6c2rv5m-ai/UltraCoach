@@ -1223,7 +1223,10 @@ function renderCalendarTrainingSchedule(schedule){
   const dateLabel=d?d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'Datum offen';
   return '<article class="week-plan-day"><div class="week-plan-day-head"><span class="week-plan-weekday">'+escapeHtml(label)+'</span><strong>'+escapeHtml(dateLabel)+'</strong><span class="week-plan-day-total">'+(minutes?minutes+' min':items.length+' Einh.')+'</span></div><div class="week-plan-session-stack">'+items.map(item=>{
    const meta=trainingSportMeta(item),duration=Number(item.duration_minutes)||0,description=String(item.description||'').trim(),sessionVisual=renderTrainingSessionVisual(item);
-   return '<div class="week-plan-session '+meta.kind+'"><div class="week-plan-sport-icon" aria-hidden="true">'+meta.icon+'</div><div class="week-plan-session-copy"><div class="week-plan-session-meta"><span>'+meta.label+'</span><span>'+(item.start_time?escapeHtml(item.start_time)+' · ':'')+(duration?duration+' min':'Dauer offen')+'</span></div><h4>'+escapeHtml(item.title||'Training')+'</h4>'+sessionVisual+(description?'<details class="week-session-details"><summary>Vollständige Beschreibung</summary><p>'+escapeHtml(description)+'</p></details>':'')+(item.reason?'<small>'+escapeHtml(item.reason)+'</small>':'')+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+item._index+'">In „Training“ übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+item._index+'" role="status"></p></div></div>';
+   const detailContent=(sessionVisual||'')+(description?'<p class="session-full-description">'+escapeHtml(description)+'</p>':'')+(item.reason?'<p class="session-full-reason">'+escapeHtml(item.reason)+'</p>':'');
+   const detailMarkup=detailContent?'<details class="session-details"><summary>Trainingsdetails ansehen</summary><div class="session-details-content">'+detailContent+'</div></details>':'';
+   const shortReason=item.reason?'<p class="session-reason-preview">'+escapeHtml(item.reason)+'</p>':'';
+   return '<div class="week-plan-session '+meta.kind+'"><div class="week-plan-sport-icon" aria-hidden="true">'+meta.icon+'</div><div class="week-plan-session-copy"><div class="week-plan-session-meta"><span>'+meta.label+'</span><span>'+(item.start_time?escapeHtml(item.start_time)+' · ':'')+(duration?duration+' min':'Dauer offen')+'</span></div><h4>'+escapeHtml(item.title||'Training')+'</h4>'+shortReason+detailMarkup+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+item._index+'">In Kalender übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+item._index+'" role="status"></p></div></div>';
   }).join('')+'</div></article>';
  }).join('');
  box.innerHTML='<div class="week-plan-toolbar"><div><strong>'+groups.size+' Trainingstage</strong><span>'+currentTrainingSchedule.length+' geplante Einheiten</span></div><span class="week-plan-draft">Vorschlag · noch nicht im Kalender</span></div>'+loadMarkup+'<div class="week-plan-grid">'+days+'</div><div class="calendar-schedule-approval"><p>Einheiten bleiben Vorschläge, bis du sie bestätigst. Du kannst einzelne Termine übernehmen oder den gesamten Plan auf einmal speichern.</p><button type="button" id="calendar-approve-all">Alle Einheiten in „Training“ übernehmen</button><p id="calendar-approve-status" class="calendar-schedule-status" role="status"></p></div>';
@@ -1302,36 +1305,28 @@ $('#calendar-planner')?.addEventListener('submit',async e=>{
  }catch(err){status.textContent='Eintragen fehlgeschlagen: '+(err.message||'Unbekannter Fehler');}
  finally{button.disabled=false;button.textContent='Im Kalender „Training“ speichern';}
 });
-function extractRecommendationSection(markdown){
- const lines=String(markdown||'').replace(/\r/g,'').split('\n');
- let start=-1,end=lines.length;
- for(let i=0;i<lines.length;i++){
-  const line=lines[i].trim();
-  if(start<0&&/^(?:#{1,4}\s*)?(?:\*\*)?4[.)]\s*(?:konkrete|nächste|naechste)/i.test(line)){start=i+1;continue;}
-  if(start>=0&&/^(?:#{1,4}\s*)?(?:\*\*)?5[.)]\s*/i.test(line)){end=i;break;}
- }
- if(start<0)return '';
- return lines.slice(start,end).join('\n').trim();
+function extractNextAction(markdown){
+ const lines=String(markdown||'').replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean);
+ for(const line of lines){if(/^#{1,4}\s/.test(line))continue;if(/^(?:kurz|belastung|regeneration|nächste 7 tage|naechste 7 tage)/i.test(line.replace(/[*_]/g,'')))continue;return line.replace(/^[-•]\s*/,'').replace(/^\d+[.)]\s*/,'');}
+ return '';
 }
 function renderOverviewRecommendation(markdown,freshness=null){
- const card=$('#next-recommendation');
- if(!card)return;
+ const card=$('#next-recommendation');if(!card)return;
  const stale=freshness?.analysis_outdated&&freshness?.health_data_updated_at;
- const freshnessNote=stale?'<p class="notice notice-warning">Neue Garmin-Gesundheitsdaten seit '+escapeHtml(formatCoachDateTime(freshness.health_data_updated_at))+'. Diese Empfehlung stammt noch aus einer älteren Analyse. Bitte „Trainingsplan neu berechnen“ ausführen.</p>':'';
- const section=extractRecommendationSection(markdown);
- if(!section){
-  card.innerHTML=freshnessNote+'<p class="muted">In der letzten Analyse wurde kein eigener Abschnitt mit konkreten Empfehlungen gefunden. Erstelle eine neue Wochenanalyse.</p>';
-  return;
- }
- const source=section.toLowerCase();const sport=/kraft|stärke|gym|core|rumpf/.test(source)?["🏋️","KRAFT"]:/rad|bike|cycling/.test(source)?["🚴","RAD"]:/intervall|lauf|kilometer|longrun|long run|tempo/.test(source)?["🏃","LAUF"]:["🧭","TRAINING"];card.innerHTML=freshnessNote+'<div class="recommendation-hero"><span class="recommendation-sport-icon" aria-hidden="true">'+sport[0]+'</span><span><small>NÄCHSTE EINHEIT</small><strong>'+sport[1]+'</strong></span></div><div class="next-recommendation-body">'+markdownToHtml(section)+'</div><p class="calendar-readiness"><span class="pill">Kalender verbunden</span> Deine Schichten werden in der 14-Tage-Vorschau berücksichtigt. Eine passende Trainingseinheit kannst du unten in „Training“ übernehmen.</p>';
- }
+ const freshnessNote=stale?'<p class="notice notice-warning">Neue Garmin-Daten liegen vor. Bitte den Trainingsplan neu berechnen.</p>':'';
+ const action=extractNextAction(markdown);
+ if(!action){card.innerHTML=freshnessNote+'<p class="muted">Deine nächste Trainingsempfehlung erscheint nach der nächsten Coach-Analyse.</p>';return;}
+ const source=action.toLowerCase();
+ const sport=/kraft|stärke|gym|core|rumpf/.test(source)?["🏋️","KRAFT"]:/rad|bike|cycling/.test(source)?["🚴","RAD"]:/intervall|lauf|kilometer|longrun|long run|tempo/.test(source)?["🏃","LAUF"]:["🧭","TRAINING"];
+ card.innerHTML=freshnessNote+'<div class="recommendation-hero"><span class="recommendation-sport-icon" aria-hidden="true">'+sport[0]+'</span><span><small>DEIN NÄCHSTER AUFTRAG</small><strong>'+sport[1]+'</strong></span></div><div class="next-recommendation-body"><p>'+inlineMarkdown(action)+'</p></div><p class="calendar-readiness">Die genaue Anleitung und den Kalendertermin findest du in der Wochenübersicht darunter.</p>';
+}
 function renderCoachReport(output,result){
  const rows=Array.isArray(result.chart_data)?result.chart_data:[];
  let html='';
  if(rows.length){
   html+='<div class="report-summary"><div><span>Zeitraum</span><strong>12 Wochen</strong></div><div><span>Laufumfang zuletzt</span><strong>'+Number(rows.at(-1).run_km||0).toLocaleString('de-DE')+' km</strong></div><div><span>Trainingszeit zuletzt</span><strong>'+Number(rows.at(-1).total_hours||0).toLocaleString('de-DE')+' h</strong></div></div>';
-  html+='<div class="report-charts">'+coachChart('Laufkilometer pro Woche','run_km',rows,'Kilometer')+coachChart('Trainingsstunden pro Woche','total_hours',rows,'Stunden')+'</div>';
-  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(formatCoachDates(x.week_start))+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div><div class="report-week-cards">'+rows.slice().reverse().map((x,i)=>'<details class="report-week-card report-week-accordion"'+(i===0?' open':'')+'><summary><strong>Woche ab '+escapeHtml(formatCoachDates(x.week_start))+'</strong><span class="report-week-preview">'+Number(x.run_km||0).toLocaleString('de-DE')+' km Laufen · '+Number(x.total_hours||0).toLocaleString('de-DE')+' h gesamt</span></summary><div class="report-week-details"><div><span>Laufen</span><b>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</b></div><div><span>Trainingszeit</span><b>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</b></div><div><span>Einheiten</span><b>'+Number(x.sessions||0)+'</b></div><div><span>Höhenmeter</span><b>'+Number(x.elevation_m||0).toLocaleString('de-DE')+' m</b></div></div></details>').join('')+'</div>';
+  html+='<details class="coach-history-details"><summary>Trainingsentwicklung der letzten 12 Wochen</summary><div class="coach-history-content"><div class="report-charts">'+coachChart('Laufkilometer pro Woche','run_km',rows,'Kilometer')+coachChart('Trainingsstunden pro Woche','total_hours',rows,'Stunden')+'</div>';
+  html+='<h3 class="report-section-title">Wochenübersicht</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Woche ab</th><th>Laufen</th><th>Gesamt</th><th>Einheiten</th><th>HM</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+escapeHtml(formatCoachDates(x.week_start))+'</td><td>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</td><td>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</td><td>'+Number(x.sessions||0)+'</td><td>'+Number(x.elevation_m||0).toLocaleString('de-DE')+'</td></tr>').join('')+'</tbody></table></div><div class="report-week-cards">'+rows.slice().reverse().map(x=>'<details class="report-week-card report-week-accordion"><summary><strong>Woche ab '+escapeHtml(formatCoachDates(x.week_start))+'</strong><span class="report-week-preview">'+Number(x.run_km||0).toLocaleString('de-DE')+' km Laufen · '+Number(x.total_hours||0).toLocaleString('de-DE')+' h gesamt</span></summary><div class="report-week-details"><div><span>Laufen</span><b>'+Number(x.run_km||0).toLocaleString('de-DE')+' km</b></div><div><span>Trainingszeit</span><b>'+Number(x.total_hours||0).toLocaleString('de-DE')+' h</b></div><div><span>Einheiten</span><b>'+Number(x.sessions||0)+'</b></div><div><span>Höhenmeter</span><b>'+Number(x.elevation_m||0).toLocaleString('de-DE')+' m</b></div></div></details>').join('')+'</div></div></details>';
  }
  html+='<div class="report-text">'+markdownToHtml(result.analysis||'Keine Analyse erhalten.')+'</div>';
  output.innerHTML=html;
