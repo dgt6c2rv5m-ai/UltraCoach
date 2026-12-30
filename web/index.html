@@ -122,6 +122,7 @@
     if(earlyForm)earlyForm.addEventListener("submit",event=>{
       event.preventDefault();
       showError("FORMULAR-SUBMIT erkannt. Warte auf den UltraCoach-Login-Handler …");
+      window.setTimeout(()=>{if(status&&status.textContent==="FORMULAR-SUBMIT erkannt. Warte auf den UltraCoach-Login-Handler …")showError("FEHLER: Der Login-Handler wurde nicht gestartet. App-Status: "+(window.ULTRACOACH_BOOT_STATUS||"kein Startstatus"));},1200);
     },true);
     function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Skript konnte nicht geladen werden: "+src));document.body.appendChild(s);});}
     async function boot(){
@@ -137,8 +138,8 @@
         }
         showError("UltraCoach wird geladen …");
         await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js");
-        await loadScript("./app.js?v=20261230-login-fix2");
-        showError("UltraCoach-Skripte geladen. Bitte Anmelden antippen.");
+        await loadScript("./app.js?v=20261230-login-guard1");
+        showError(window.ULTRACOACH_BOOT_STATUS||"Skripte geladen, aber kein Login-Handler registriert.");
       }catch(error){
         console.error("UltraCoach Startfehler",error);
         showError("Startfehler: "+(error.message||String(error)));
