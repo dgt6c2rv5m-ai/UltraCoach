@@ -1,8 +1,8 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const createClient=window.supabase?.createClient;
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
-if(configured){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}
+if(configured&&createClient){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}else if(!createClient){const message=document.querySelector('#auth-message');if(message)message.textContent='Supabase-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.';}
 
 function svgAxisMarkup({width,height,left,right,top,bottom,yMin,yMax,yTicks=5,yFormat=x=>String(Math.round(x)),xTicks=[],xTitle='Monat',yTitle=''}) {
  const plotH=height-top-bottom,plotW=width-left-right;
