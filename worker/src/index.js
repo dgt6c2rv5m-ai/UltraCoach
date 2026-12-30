@@ -723,10 +723,10 @@ function parseUltraCoachStrengthBlock(description){
   const exercise=m[1].trim();if(!exercise)continue;
   const parsed=[];
   for(const entry of m[2].split(/\\s*·\\s*/)){
-   const x=entry.match(/^\\s*(Körpergewicht|(?:\\d+(?:[.,]\\d+)?)\\s*kg)\\s*×\\s*(\\d+)\\s*$/i);
+   const x=entry.match(/^\\s*(Körpergewicht|ohne Gewichtsangabe|(?:\\d+(?:[.,]\\d+)?)\\s*kg)\\s*×\\s*(\\d+)\\s*$/i);
    if(!x){parsed.length=0;break;}
-   const bodyweight=/^körpergewicht$/i.test(x[1].trim()),weight=bodyweight?null:Number(x[1].replace(/kg/i,"").trim().replace(",","."));
-   const repetitions=Number(x[2]);if(!Number.isInteger(repetitions)||repetitions<=0||(!bodyweight&&(!Number.isFinite(weight)||weight<0))){parsed.length=0;break;}
+   const noWeight=/^(?:körpergewicht|ohne gewichtsangabe)$/i.test(x[1].trim()),weight=noWeight?null:Number(x[1].replace(/kg/i,"").trim().replace(",","."));
+   const repetitions=Number(x[2]);if(!Number.isInteger(repetitions)||repetitions<=0||(!noWeight&&(!Number.isFinite(weight)||weight<0))){parsed.length=0;break;}
    parsed.push({weight_kg:weight,repetitions});
   }
   if(parsed.length){exerciseOrder++;for(let i=0;i<parsed.length;i++)sets.push({exercise_name:exercise,exercise_order:exerciseOrder,set_number:i+1,...parsed[i]});}
