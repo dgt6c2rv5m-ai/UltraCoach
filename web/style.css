@@ -464,3 +464,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(min-width:1100px){main{padding-left:34px;padding-right:34px}.race-countdown-card{padding:19px 24px}.overview-grid{grid-template-columns:minmax(0,1.15fr) minmax(380px,.85fr)}}
 @media(max-width:600px){.race-countdown-card{gap:10px;padding:13px}.race-countdown-mark{width:42px;height:42px;font-size:26px;border-radius:13px}.race-countdown-copy h2{font-size:16px}.race-countdown-copy p:last-child{font-size:10px}.race-countdown-value{min-width:54px;padding-left:9px}.race-countdown-value strong{font-size:29px}.training-status-fitness{gap:5px}.training-status-fitness>span{padding:6px 7px;font-size:10px}.load-recovery,.fitness-development,.performance-development,.garmin-metrics-development,.running-dynamics-development{padding:12px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* Interactive chart inspection and refined muscle heat map */
+.performance-chart,.fitness-history-chart,.rd-chart{position:relative}
+.chart-inspection-tooltip{position:absolute;z-index:5;max-width:210px;padding:8px 10px;border:1px solid rgba(188,220,239,.24);border-radius:10px;background:rgba(7,17,29,.94);box-shadow:0 10px 28px rgba(0,0,0,.32);color:#f2f7fb;font-size:11px;line-height:1.4;pointer-events:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.chart-inspection-tooltip[hidden]{display:none}
+.performance-chart svg circle,.fitness-history-chart svg circle,.rd-chart svg circle{cursor:crosshair;stroke-width:2;transition:r .15s,filter .15s}
+.performance-chart svg circle:hover,.performance-chart svg circle:focus,.fitness-history-chart svg circle:hover,.fitness-history-chart svg circle:focus,.rd-chart svg circle:hover,.rd-chart svg circle:focus{r:7;filter:drop-shadow(0 0 5px rgba(169,223,194,.7));outline:none}
+.muscle-map-content{grid-template-columns:minmax(0,1.05fr) minmax(160px,.95fr)}
+.muscle-visual{padding:10px 4px;border:1px solid rgba(174,207,229,.1);border-radius:16px;background:radial-gradient(ellipse at 50% 40%,rgba(119,163,190,.11),transparent 65%),rgba(7,17,29,.24)}
+.muscle-silhouettes{max-height:320px}
+.muscle-hotspot{cursor:help;transition:opacity .2s,filter .2s}
+.muscle-hotspot:hover,.muscle-hotspot:focus{opacity:1!important;filter:drop-shadow(0 0 5px rgba(190,239,215,.55));outline:none}
+.muscle-legend{grid-template-columns:1fr;gap:8px}
+.muscle-legend-item{display:grid;grid-template-columns:minmax(82px,1fr) minmax(42px,.9fr) 22px;gap:8px;align-items:center;padding:7px 8px;border:1px solid rgba(176,207,229,.09);border-radius:10px;background:rgba(7,17,29,.28);font-size:11px}
+.muscle-legend-item .muscle-legend-meter{height:5px;border-radius:5px;overflow:hidden;background:rgba(139,165,184,.16)}
+.muscle-legend-item .muscle-legend-meter i{display:block;height:100%;border-radius:inherit;transition:width .25s}
+.muscle-legend-item>strong{text-align:right;font-variant-numeric:tabular-nums;color:#e8f1f7}
+@media(max-width:600px){.muscle-map-content{grid-template-columns:1fr}.muscle-visual{max-width:440px;margin:auto;width:100%}.muscle-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.muscle-legend-item{grid-template-columns:minmax(70px,1fr) minmax(30px,.7fr) 18px;padding:6px;font-size:10px}}
