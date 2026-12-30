@@ -545,3 +545,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .week-session-details[open] summary:before{content:'−'}
 .week-session-details p{margin:6px 0 2px;white-space:pre-line}
 @media(max-width:520px){.week-load-panel{padding:11px}.week-sport-row{grid-template-columns:78px minmax(0,1fr) 44px;gap:6px}.week-sport-name{font-size:10px}.week-day-load{gap:5px}.week-day-load-item>span,.week-day-load-item strong{font-size:9px}.week-load-total strong{font-size:15px}}
+
+/* Visuelle Trainingsstruktur in den Wochenkarten */
+.session-visual{display:grid;gap:8px;margin:9px 0 10px}
+.session-focus{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(169,223,194,.18);border-radius:11px;background:rgba(169,223,194,.07)}
+.session-focus>span{color:#a9dfc2;font-size:17px;line-height:1}
+.session-focus small,.session-target-chip small,.session-phase small{display:block;color:#91a7b8;font-size:9px;letter-spacing:.04em;text-transform:uppercase}
+.session-focus strong{display:block;margin-top:2px;color:#dcebe4;font-size:11px;font-weight:600;line-height:1.4}
+.session-target-chips{display:flex;flex-wrap:wrap;gap:6px}
+.session-target-chip{display:grid;gap:3px;min-width:76px;padding:7px 9px;border:1px solid rgba(160,190,212,.14);border-radius:9px;background:rgba(8,20,33,.52)}
+.session-target-chip strong{font-size:11px;color:#e3edf3;font-variant-numeric:tabular-nums}
+.session-phase-track{display:grid;gap:6px}
+.session-phase{display:flex;align-items:flex-start;gap:9px;padding:7px 9px;border-radius:9px;background:rgba(7,18,30,.42);border-left:2px solid rgba(169,223,194,.5)}
+.session-phase>span{width:17px;color:#a9dfc2;font-size:13px;text-align:center}
+.session-phase p{margin:3px 0 0;color:#c5d2dc;font-size:10px;line-height:1.45}
+.session-phase:nth-child(2){border-left-color:#e8a45c}
+.session-phase:nth-child(3){border-left-color:#77a9d2}
+@media(max-width:520px){.session-target-chip{min-width:calc(50% - 4px);flex:1}.session-phase p{font-size:10px}}
