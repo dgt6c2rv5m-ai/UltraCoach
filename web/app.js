@@ -178,34 +178,8 @@ render();
 
 
 let dashboardMode='week';
-async function loadGearWarnings(){
- const box=$('#gear-warning'),list=$('#gear-warning-list');if(!box||!list||!supabaseClient||!session)return;
- try{
-  // Check recent Garmin runs even when they were imported before the gear-warning feature existed.
-  const check=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/gear/check',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
-  const checkResult=await check.json();
-  const {data,error}=await supabaseClient.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
-  if(error)throw error;
-  const missing=(data||[]).filter(row=>/run/i.test(String(row.activity_type||''))&&row.raw_data?.ultracoach_gear_check?.status==='missing');
-  const failed=Number(checkResult.failed_count)||0;
-  if(!check.ok&&failed===0)throw new Error(checkResult.message||checkResult.error||('HTTP '+check.status));
-  list.innerHTML=missing.map(row=>{
-   const date=new Date(row.started_at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
-   const name=row.raw_data?.activityName||'Laufeinheit';
-   return '<li><strong>'+escapeHtml(name)+'</strong> · '+escapeHtml(date)+'</li>';
-  }).join('');
-  if(failed){
-   const message=box.querySelector('p');if(message)message.textContent='Garmin-Schuhprüfung fehlgeschlagen: '+failed+' Aktivität(en) konnten nicht abgefragt werden. '+(checkResult.failed?.[0]?.reason||'Bitte später erneut synchronisieren.');
-   box.hidden=false;return;
-  }
-  if(!missing.length){box.hidden=true;list.innerHTML='';return;}
-  box.hidden=false;
- }catch(e){
-  console.warn('Garmin gear warnings could not be loaded',e);
-  const message=box.querySelector('p');if(message)message.textContent='Die Schuhzuordnung konnte gerade nicht geprüft werden. Bitte synchronisiere Garmin erneut.';
-  box.hidden=false;
- }
-}
+// Garmin gear-warning automation disabled: current Garmin gear responses produced false positives.
+
 
 
 let fitnessRange='all';
@@ -998,7 +972,7 @@ async function syncRecentGarmin({silent=false,skipStrava=false}={}){
    if(!done)throw new Error('Synchronisierung benötigt weitere Abschnitte. Bitte erneut versuchen.');
    if(status)status.textContent='Synchronisiert';
    if(message)message.textContent=total?total+' Garmin-Aktivitäten im Überlappungszeitraum geprüft/aktualisiert.':'Keine neuen Garmin-Aktivitäten gefunden.';
-   await Promise.all([loadActivities(),loadDashboard(),loadLoadRecovery(),loadGearWarnings()]);
+   await Promise.all([loadActivities(),loadDashboard(),loadLoadRecovery()]);
    const strava=skipStrava?null:await syncStravaActivities({silent:true});
    return {ok:true,total,strava};
   }catch(e){if(status)status.textContent='Synchronisierung fehlgeschlagen';if(message)message.textContent=e.message||'Unbekannter Fehler';if(!silent)throw e;return {ok:false,error:e.message||'Unbekannter Fehler'};}
@@ -1039,7 +1013,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
    if(!health?.ok)throw new Error('Gesundheitsdaten: '+(health?.error||'Synchronisierung fehlgeschlagen'));
    if(status)status.textContent='Alle Garmin-Daten sind aktuell. '+(health.skipped?'Gesundheitsdaten waren bereits aktuell.':health.saved+' Gesundheitsdatenbereiche aktualisiert.');
    await Promise.all([loadDashboard(),loadActivities(),loadLoadRecovery()]);
-   await loadGearWarnings();
+   
    await loadCoachPlanStatus();
    return {ok:true,activities,health};
   }catch(e){
@@ -1054,7 +1028,7 @@ async function syncAllGarmin({silent=false,forceHealth=false}={}){
 }
 $('#sync-all-garmin')?.addEventListener('click',async()=>{await syncAllGarmin({silent:false,forceHealth:true});});
 
-$('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();await loadGearWarnings();}catch{}});
+$('#garmin-sync')?.addEventListener('click',async()=>{try{await syncRecentGarmin();}catch{}});
 $('#garmin-import')?.addEventListener('click',async()=>{
  const button=$('#garmin-import'),status=$('#garmin-status'),message=$('#garmin-message');
  if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}
@@ -1072,7 +1046,7 @@ $('#garmin-import')?.addEventListener('click',async()=>{
   status.textContent=done?'Import abgeschlossen':'Import pausiert';
   if(!done)message.textContent+=' Tippe erneut auf Importieren, um fortzufahren.';
   await Promise.all([loadActivities(),loadDashboard()]);
-  await loadGearWarnings();
+  
  }catch(e){status.textContent='Import fehlgeschlagen';message.textContent=e.message||'Unbekannter Fehler';}
  finally{button.disabled=false;button.textContent='Gesamte Garmin-Historie importieren';}
 });
@@ -1157,8 +1131,14 @@ async function loadCoachPlanStatus(){
  status.textContent='Trainingsplan und aktuelle Daten werden abgeglichen …';
  try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/coach/plan-status',{headers:{Authorization:'Bearer '+session.access_token}});const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));
  if(!data.found){status.textContent='Noch kein gespeicherter Trainingsplan zum Vergleichen vorhanden.';return;}
- if(data.changed){status.textContent='Änderung erkannt: '+(data.reasons||[]).join(' ');status.classList.add('notice-warning');$('#run-coach-analysis')?.classList.add('plan-update-needed');}
- else{status.textContent='Dein Trainingsplan ist aktuell. Keine relevanten Änderungen erkannt.';status.classList.remove('notice-warning');$('#run-coach-analysis')?.classList.remove('plan-update-needed');}
+ if(data.changed){
+  const reasonText=(data.reasons||[]).join(' ');
+  if(/google_token_refresh_failed_invalid_grant/i.test(reasonText)){
+   const sessions=reasonText.match(/\d+ neue Trainingseinheit\(en\) seit der letzten Planung erkannt\.?/i)?.[0]||'Neue Trainingseinheiten wurden erkannt.';
+   status.textContent=sessions+' Google-Kalender konnte nicht geprüft werden: Die Google-Freigabe ist abgelaufen. Bitte unter Einstellungen „Google-Kalender erneut verbinden“ auswählen.';
+  }else status.textContent='Änderung erkannt: '+reasonText;
+  status.classList.add('notice-warning');$('#run-coach-analysis')?.classList.add('plan-update-needed');
+ }else{status.textContent='Dein Trainingsplan ist aktuell. Keine relevanten Änderungen erkannt.';status.classList.remove('notice-warning');$('#run-coach-analysis')?.classList.remove('plan-update-needed');}
  }catch(e){status.textContent='Planänderungen konnten nicht geprüft werden: '+(e.message||'Fehler');}
 }
 async function loadLatestCoachAnalysis(){
