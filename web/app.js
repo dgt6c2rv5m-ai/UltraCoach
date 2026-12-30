@@ -8,7 +8,15 @@ if(configured){
  session=data?.session||null;
  if(error)console.warn('UltraCoach: gespeicherte Anmeldung konnte nicht geladen werden.',error);
  supabase.auth.onAuthStateChange((event,nextSession)=>{
-  session=nextSession||null;
+  // Ein verspätetes INITIAL_SESSION ohne Sitzung darf eine gerade erfolgreich
+  // angemeldete Sitzung nicht wieder auf null setzen.
+  if(nextSession){
+   session=nextSession;
+  }else if(event==='SIGNED_OUT'){
+   session=null;
+  }else{
+   return;
+  }
   // Token-Rotationen aktualisieren die Sitzung, lösen aber keinen kompletten Dashboard-Neuaufbau aus.
   if(event!=='TOKEN_REFRESHED')render();
  });
