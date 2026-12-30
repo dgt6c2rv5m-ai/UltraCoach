@@ -1,3 +1,4 @@
+(()=>{try{
 const createClient=window.supabase?.createClient;
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
 let supabaseClient=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
@@ -18,7 +19,7 @@ function bindChartInspection(root){if(!root)return;const svg=root.querySelector(
 function updateRaceCountdown(){const el=$("#race-countdown-days");if(!el)return;const target=new Date(2027,3,3);const today=new Date();today.setHours(0,0,0,0);el.textContent=String(Math.max(0,Math.ceil((target-today)/86400000)));}
 function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){updateRaceCountdown();loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();loadOpenAIBilling();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
 async function auth(mode){const message=$('#auth-message'),form=$('#auth-form'),submit=form?.querySelector('button[type="submit"]'),signup=$('#signup');if(!supabaseClient){message.textContent='Die Supabase-Konfiguration fehlt. Bitte Seite neu laden oder Support kontaktieren.';return;}const email=$('#email').value.trim(),password=$('#password').value;if(!email||!password){message.textContent='Bitte E-Mail-Adresse und Passwort eingeben.';return;}if(submit)submit.disabled=true;if(signup)signup.disabled=true;message.textContent=mode==='signup'?'Konto wird erstellt …':'Anmeldung läuft …';try{const result=mode==='signup'?await supabaseClient.auth.signUp({email,password}):await supabaseClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;session=result.data?.session||null;if(session){message.textContent='Anmeldung erfolgreich.';render();}else if(mode==='signup'){message.textContent='Konto wurde angelegt. Bitte bestätige deine E-Mail-Adresse und melde dich danach an.';}else{message.textContent='Anmeldung wurde angenommen, aber es wurde keine Sitzung zurückgegeben. Prüfe die E-Mail-Bestätigung deines Kontos und versuche es erneut.';}}catch(error){console.error('UltraCoach Auth:',error);message.textContent=error?.message||'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';}finally{if(submit)submit.disabled=false;if(signup)signup.disabled=false;}}
-$('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
+$('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));window.ULTRACOACH_BOOT_STATUS='Login-Handler aktiv';
 $('#logout').addEventListener('click',async()=>{await supabaseClient?.auth.signOut();session=null;render()});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabview').forEach(x=>x.hidden=x.id!==b.dataset.tab);if(b.dataset.tab==='runningmattes'){populateRunningMattesActivities();renderRunningMattesFeed();}}));
 const OPENAI_BUDGET_KEY='ultracoach_openai_monthly_budget_usd';
@@ -1549,3 +1550,9 @@ $('#rm-generate')?.addEventListener('click',async()=>{const b=$('#rm-generate'),
 $('#rm-download')?.addEventListener('click',()=>{if(!rmLastImage)return;const a=document.createElement('a');a.href=rmLastImage;a.download='runningmattes-'+new Date().toISOString().slice(0,10)+'.jpg';a.click();});
 $('#rm-reset')?.addEventListener('click',()=>{['#rm-title','#rm-caption','#rm-tagline'].forEach(id=>$(id).value='');$('#rm-photo').value='';rmPhotoData='';$('#rm-preview').hidden=true;$('#rm-preview-placeholder').hidden=false;$('#rm-download').disabled=true;rmLastImage='';$('#rm-status').textContent='Gestaltung zurückgesetzt.';});
 $('#rm-clear-feed')?.addEventListener('click',()=>{if(confirm('Alle lokal gespeicherten RunningMattes-Beiträge auf diesem Gerät löschen?')){localStorage.removeItem(RM_STORAGE_KEY);rmFeed();}});
+}catch(error){
+  console.error('UltraCoach Startfehler:',error);
+  const message=document.querySelector('#auth-message');
+  if(message)message.textContent='UltraCoach-Startfehler: '+(error?.stack||error?.message||String(error));
+  window.ULTRACOACH_BOOT_STATUS='Startfehler: '+(error?.message||String(error));
+}})();
