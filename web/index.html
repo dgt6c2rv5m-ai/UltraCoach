@@ -115,6 +115,14 @@
     const showError=(message)=>{if(status)status.textContent=message;};
     window.addEventListener("error",e=>{const source=e.filename||e.target?.src||"unbekannte Datei";const position=e.lineno?(" · Zeile "+e.lineno+":"+((e.colno)||0)):"";showError("JavaScript-Fehler: "+(e.message||"Ressource konnte nicht geladen werden")+" · Quelle: "+source+position);});
     window.addEventListener("unhandledrejection",e=>{const reason=e.reason;showError("Nicht abgefangener Fehler: "+(reason?.stack||reason?.message||String(reason||"Unbekannter Fehler")));});
+    // Diagnose-Handler sofort registrieren, noch bevor externe Skripte oder Cache-Bereinigung warten.
+    const earlyForm=document.getElementById("auth-form");
+    const earlyButton=earlyForm?.querySelector('button[type="submit"]');
+    if(earlyButton)earlyButton.addEventListener("click",()=>showError("BUTTON-KLICK erkannt. Login-JavaScript wird geprüft …"),true);
+    if(earlyForm)earlyForm.addEventListener("submit",event=>{
+      event.preventDefault();
+      showError("FORMULAR-SUBMIT erkannt. Warte auf den UltraCoach-Login-Handler …");
+    },true);
     function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Skript konnte nicht geladen werden: "+src));document.body.appendChild(s);});}
     async function boot(){
       try{
@@ -129,22 +137,8 @@
         }
         showError("UltraCoach wird geladen …");
         await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js");
-        await loadScript("./app.js?v=20261230-login-diagnostic4");
-        const form=document.getElementById("auth-form");
-        const loginButton=form?.querySelector('button[type="submit"]');
-        if(loginButton){
-          loginButton.addEventListener("click",()=>{
-            showError("BUTTON-KLICK kommt an. Formularvalidierung/Submit wird geprüft …");
-          },true);
-        }
-        if(form){
-          form.addEventListener("submit",()=>{
-            showError("FORMULAR-SUBMIT kommt an. Login-Handler wird geprüft …");
-          },true);
-          showError("Diagnose aktiv: Bitte Anmelden antippen.");
-        }else{
-          showError("Diagnose: Login-Formular nicht gefunden.");
-        }
+        await loadScript("./app.js?v=20261230-login-diagnostic5");
+        showError("UltraCoach-Skripte geladen. Bitte Anmelden antippen.");
       }catch(error){
         console.error("UltraCoach Startfehler",error);
         showError("Startfehler: "+(error.message||String(error)));
