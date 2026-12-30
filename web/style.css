@@ -483,3 +483,33 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .muscle-legend-item .muscle-legend-meter i{display:block;height:100%;border-radius:inherit;transition:width .25s}
 .muscle-legend-item>strong{text-align:right;font-variant-numeric:tabular-nums;color:#e8f1f7}
 @media(max-width:600px){.muscle-map-content{grid-template-columns:1fr}.muscle-visual{max-width:440px;margin:auto;width:100%}.muscle-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.muscle-legend-item{grid-template-columns:minmax(70px,1fr) minmax(30px,.7fr) 18px;padding:6px;font-size:10px}}
+
+
+/* Visual weekly training plan */
+.week-plan-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}
+.week-plan-toolbar>div{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.week-plan-toolbar strong{font-size:13px;color:var(--text)}
+.week-plan-toolbar span{font-size:11px;color:var(--muted)}
+.week-plan-draft{padding:5px 9px;border:1px solid rgba(169,223,194,.22);border-radius:20px;background:rgba(169,223,194,.07);color:#a9dfc2!important}
+.week-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px}
+.week-plan-day{min-width:0;padding:12px;border:1px solid rgba(179,208,230,.14);border-radius:15px;background:linear-gradient(150deg,rgba(24,43,61,.76),rgba(9,20,33,.72));box-shadow:0 8px 22px rgba(0,0,0,.12)}
+.week-plan-day-head{display:flex;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid rgba(179,208,230,.12)}
+.week-plan-weekday{font-size:10px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+.week-plan-day-head strong{font-size:13px}
+.week-plan-day-total{margin-left:auto;font-size:10px;color:var(--muted)}
+.week-plan-day-sessions{display:grid;gap:9px;padding-top:10px}
+.week-plan-session{display:grid;grid-template-columns:36px minmax(0,1fr);gap:9px;align-items:start}
+.week-plan-sport-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:rgba(169,223,194,.1);font-size:19px}
+.week-plan-session.bike .week-plan-sport-icon{background:rgba(103,174,222,.13)}
+.week-plan-session.strength .week-plan-sport-icon{background:rgba(233,157,91,.13)}
+.week-plan-session-copy{min-width:0}
+.week-plan-session-meta{display:flex;justify-content:space-between;gap:6px;color:var(--muted);font-size:10px}
+.week-plan-session-meta span:first-child{color:var(--accent);font-weight:700}
+.week-plan-session h4{font-size:13px;line-height:1.35;margin:4px 0;color:var(--text)}
+.week-plan-session p{font-size:11px;line-height:1.45;color:#bdcbd6;margin:3px 0;overflow-wrap:anywhere}
+.week-plan-session small{display:block;color:var(--muted);font-size:10px;line-height:1.4;margin-top:5px}
+.week-plan-session button{margin-top:8px;padding:7px 10px;font-size:10px}
+.week-plan-session .calendar-schedule-status{margin:4px 0 0}
+.week-plan-grid+.calendar-schedule-approval{margin-top:12px;padding:12px;border:1px solid rgba(169,223,194,.16);border-radius:13px;background:rgba(10,23,35,.48)}
+@media(max-width:520px){.week-plan-grid{grid-template-columns:1fr 1fr;gap:7px}.week-plan-day{padding:9px}.week-plan-session{grid-template-columns:30px minmax(0,1fr);gap:7px}.week-plan-sport-icon{width:30px;height:30px;font-size:16px}.week-plan-session-meta{flex-direction:column;gap:2px}.week-plan-session h4{font-size:12px}.week-plan-session button{width:100%;padding:7px 5px}}
+@media(max-width:360px){.week-plan-grid{grid-template-columns:1fr}}
