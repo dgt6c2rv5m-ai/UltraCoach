@@ -562,3 +562,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .session-phase:nth-child(2){border-left-color:#e8a45c}
 .session-phase:nth-child(3){border-left-color:#77a9d2}
 @media(max-width:520px){.session-target-chip{min-width:calc(50% - 4px);flex:1}.session-phase p{font-size:10px}}
+
+/* Chronologisches Belastungsprofil je Trainingseinheit */
+.session-load-profile{padding:9px 10px;border:1px solid rgba(160,190,212,.13);border-radius:11px;background:rgba(5,15,27,.56)}
+.session-profile-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.session-profile-heading strong{font-size:10px;color:#e0eaf0}
+.session-profile-heading small{font-size:9px;color:#8fa4b5}
+.session-profile-bar{display:flex;gap:3px;height:12px;overflow:hidden;border-radius:8px;background:rgba(147,175,196,.1)}
+.session-profile-segment{display:block;min-width:5px;border-radius:4px;flex-grow:0;flex-shrink:1}
+.session-profile-segment.warmup,.session-profile-legend i.warmup{background:#75b99d}
+.session-profile-segment.work,.session-profile-legend i.work{background:#e8a45c}
+.session-profile-segment.rest,.session-profile-legend i.rest{background:#77a9d2}
+.session-profile-segment.cooldown,.session-profile-legend i.cooldown{background:#9ac8b5}
+.session-profile-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px}
+.session-profile-legend span{display:inline-flex;align-items:center;gap:5px;color:#aebdca;font-size:9px}
+.session-profile-legend i{display:inline-block;width:7px;height:7px;border-radius:50%}
