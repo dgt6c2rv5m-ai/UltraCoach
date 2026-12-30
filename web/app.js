@@ -17,8 +17,9 @@ if(configured){
   }else{
    return;
   }
-  // Token-Rotationen aktualisieren die Sitzung, lösen aber keinen kompletten Dashboard-Neuaufbau aus.
-  if(event!=='TOKEN_REFRESHED')render();
+  // Supabase-Methoden dürfen nicht synchron aus dem Auth-Callback gestartet werden.
+  // Der Dashboard-Aufbau fragt selbst Supabase-Daten ab und wird deshalb entkoppelt.
+  if(event!=='TOKEN_REFRESHED')queueMicrotask(()=>render());
  });
 }
 
