@@ -88,6 +88,22 @@ $('#strava-strength-preview')?.addEventListener('click',async()=>{
  finally{button.disabled=false;button.textContent='Historische Krafttrainings prüfen · Okt–Dez 2026';}
 });
 
+
+$('#strava-strength-import')?.addEventListener('click',async()=>{
+ const button=$('#strava-strength-import'),output=$('#strava-strength-preview-result');
+ if(!session?.access_token||!cfg.apiBaseUrl){if(output){output.hidden=false;output.textContent='Bitte melde dich erneut an.';}return;}
+ button.disabled=true;button.textContent='Strava-Details werden importiert …';
+ if(output){output.hidden=false;output.textContent='Lese die Krafttrainings vom 23. und 24.12. aus Strava. Bereits vorhandene Sätze werden nicht überschrieben.';}
+ try{
+  const response=await fetch(cfg.apiBaseUrl+'/api/v1/strava/strength-backfill/import',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});
+  const data=await response.json();if(!response.ok)throw new Error([data.error,data.detail].filter(Boolean).join(' · ')||('HTTP '+response.status));
+  const lines=['Strava-Krafttraining · '+data.period,'Garmin-Einheiten: '+data.garmin_sessions,'Strava-Krafttrainings: '+data.strava_strength_activities,'Importierte Übungen: '+data.imported_exercises,'Importierte Sätze: '+data.imported_sets,'',...(data.results||[]).map(x=>x.date+' — '+x.status+(x.exercise_count?' · '+x.exercise_count+' Übungen':'')+(x.sets?' · '+x.sets+' Sätze':'')+(x.strava_name?' · '+x.strava_name:'')+(x.description_excerpt?'\n  '+x.description_excerpt:'')+(x.error?'\n  '+x.error:''))];
+  if(output)output.textContent=lines.join('\n');
+  await Promise.all([loadStrengthWorkouts(),loadStrengthProgress(),loadActivities(),loadPerformanceDevelopment()]);
+ }catch(error){if(output)output.textContent='Import fehlgeschlagen: '+(error.message||'Unbekannter Fehler');}
+ finally{button.disabled=false;button.textContent='Strava-Übungen importieren · 23.–24.12.2026';}
+});
+
 $('#strava-connect')?.addEventListener('click',async()=>{const button=$('#strava-connect'),message=$('#strava-message');if(!session?.access_token){message.textContent='Bitte melde dich erneut an.';return;}button.disabled=true;message.textContent='Strava-Verbindung wird vorbereitet …';try{const r=await fetch(cfg.apiBaseUrl+'/api/v1/strava/connect',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'});const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||('HTTP '+r.status));location.assign(data.authorization_url);}catch(e){message.textContent='Verbindung konnte nicht gestartet werden: '+(e.message||'Unbekannter Fehler');button.disabled=false;}});
 
 
