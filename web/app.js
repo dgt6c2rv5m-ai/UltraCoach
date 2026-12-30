@@ -1,8 +1,8 @@
 const createClient=window.supabase?.createClient;
 const cfg=window.ULTRACOACH_CONFIG||{};const $=s=>document.querySelector(s);
-let supabase=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
+let supabaseClient=null,session=null,autoSyncUser=null,syncPromise=null,allSyncPromise=null;
 const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey;
-if(configured&&createClient){supabase=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);supabase.auth.onAuthStateChange((_e,s)=>{session=s;render()});}else if(!createClient){const message=document.querySelector('#auth-message');if(message)message.textContent='Supabase-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.';}
+if(configured&&createClient){supabaseClient=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);supabaseClient.auth.onAuthStateChange((_e,s)=>{session=s;render()});}else if(!createClient){const message=document.querySelector('#auth-message');if(message)message.textContent='Supabase-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.';}
 
 function svgAxisMarkup({width,height,left,right,top,bottom,yMin,yMax,yTicks=5,yFormat=x=>String(Math.round(x)),xTicks=[],xTitle='Monat',yTitle=''}) {
  const plotH=height-top-bottom,plotW=width-left-right;
@@ -17,9 +17,9 @@ function chartDateTicks(points,xFor){if(!points.length)return[];const count=Math
 function bindChartInspection(root){if(!root)return;const svg=root.querySelector('svg');if(!svg)return;let tip=root.querySelector('.chart-inspection-tooltip');if(!tip){tip=document.createElement('div');tip.className='chart-inspection-tooltip';tip.setAttribute('role','status');tip.hidden=true;root.appendChild(tip);}const points=[...svg.querySelectorAll('circle')].filter(p=>p.querySelector('title'));if(!points.length)return;const show=(point,x,y)=>{tip.textContent=point.querySelector('title').textContent;tip.hidden=false;const rect=root.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(rect.width-190,x-rect.left+12))+'px';tip.style.top=Math.max(8,y-rect.top-42)+'px';};points.forEach(point=>{if(point.dataset.inspectBound)return;point.dataset.inspectBound='1';point.setAttribute('tabindex','0');point.setAttribute('role','img');point.setAttribute('aria-label',point.querySelector('title').textContent);point.addEventListener('pointerenter',e=>show(point,e.clientX,e.clientY));point.addEventListener('pointermove',e=>show(point,e.clientX,e.clientY));point.addEventListener('pointerleave',()=>{tip.hidden=true;});point.addEventListener('focus',()=>{const r=point.getBoundingClientRect();show(point,r.left+r.width/2,r.top);});point.addEventListener('blur',()=>{tip.hidden=true;});});}
 function updateRaceCountdown(){const el=$("#race-countdown-days");if(!el)return;const target=new Date(2027,3,3);const today=new Date();today.setHours(0,0,0,0);el.textContent=String(Math.max(0,Math.ceil((target-today)/86400000)));}
 function render(){const ok=!!session;$('#auth').hidden=ok;$('#app').hidden=!ok;$('#connection').textContent=ok?'Angemeldet':'Nicht verbunden';if(ok){updateRaceCountdown();loadCoachPlanStatus();loadDashboard();loadPerformanceDevelopment();loadGarminMetricsDevelopment();loadRunningDynamicsDevelopment();loadFitnessDevelopment();loadLoadRecovery();loadActivities();loadStrengthWorkouts();loadStrengthProgress();loadStrengthActivityMatches();loadMuscleMap();loadLatestCoachAnalysis();loadGoogleCalendarStatus();loadStravaStatus();loadWellnessProjectStatus();loadOpenAIBilling();if(autoSyncUser!==session.user.id){autoSyncUser=session.user.id;syncAllGarmin({silent:true});}}else{autoSyncUser=null;}}
-async function auth(mode){const message=$('#auth-message'),form=$('#auth-form'),submit=form?.querySelector('button[type="submit"]'),signup=$('#signup');if(!supabase){message.textContent='Die Supabase-Konfiguration fehlt. Bitte Seite neu laden oder Support kontaktieren.';return;}const email=$('#email').value.trim(),password=$('#password').value;if(!email||!password){message.textContent='Bitte E-Mail-Adresse und Passwort eingeben.';return;}if(submit)submit.disabled=true;if(signup)signup.disabled=true;message.textContent=mode==='signup'?'Konto wird erstellt …':'Anmeldung läuft …';try{const result=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;session=result.data?.session||null;if(session){message.textContent='Anmeldung erfolgreich.';render();}else if(mode==='signup'){message.textContent='Konto wurde angelegt. Bitte bestätige deine E-Mail-Adresse und melde dich danach an.';}else{message.textContent='Anmeldung wurde angenommen, aber es wurde keine Sitzung zurückgegeben. Prüfe die E-Mail-Bestätigung deines Kontos und versuche es erneut.';}}catch(error){console.error('UltraCoach Auth:',error);message.textContent=error?.message||'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';}finally{if(submit)submit.disabled=false;if(signup)signup.disabled=false;}}
+async function auth(mode){const message=$('#auth-message'),form=$('#auth-form'),submit=form?.querySelector('button[type="submit"]'),signup=$('#signup');if(!supabaseClient){message.textContent='Die Supabase-Konfiguration fehlt. Bitte Seite neu laden oder Support kontaktieren.';return;}const email=$('#email').value.trim(),password=$('#password').value;if(!email||!password){message.textContent='Bitte E-Mail-Adresse und Passwort eingeben.';return;}if(submit)submit.disabled=true;if(signup)signup.disabled=true;message.textContent=mode==='signup'?'Konto wird erstellt …':'Anmeldung läuft …';try{const result=mode==='signup'?await supabaseClient.auth.signUp({email,password}):await supabaseClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;session=result.data?.session||null;if(session){message.textContent='Anmeldung erfolgreich.';render();}else if(mode==='signup'){message.textContent='Konto wurde angelegt. Bitte bestätige deine E-Mail-Adresse und melde dich danach an.';}else{message.textContent='Anmeldung wurde angenommen, aber es wurde keine Sitzung zurückgegeben. Prüfe die E-Mail-Bestätigung deines Kontos und versuche es erneut.';}}catch(error){console.error('UltraCoach Auth:',error);message.textContent=error?.message||'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';}finally{if(submit)submit.disabled=false;if(signup)signup.disabled=false;}}
 $('#auth-form').addEventListener('submit',e=>{e.preventDefault();auth('login')});$('#signup').addEventListener('click',()=>auth('signup'));
-$('#logout').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;render()});
+$('#logout').addEventListener('click',async()=>{await supabaseClient?.auth.signOut();session=null;render()});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabview').forEach(x=>x.hidden=x.id!==b.dataset.tab);if(b.dataset.tab==='runningmattes'){populateRunningMattesActivities();renderRunningMattesFeed();}}));
 const OPENAI_BUDGET_KEY='ultracoach_openai_monthly_budget_usd';
 function moneyUsd(value){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:4}).format(Number(value)||0);}
@@ -67,7 +67,7 @@ $('#check-api').addEventListener('click',async()=>{const el=$('#api-status');el.
  const api=await fetch(cfg.apiBaseUrl+'/api/v1/me',{headers:{Authorization:'Bearer '+session.access_token}});
  if(!api.ok){el.textContent='API-Anmeldung fehlgeschlagen ('+api.status+')';return;}
  const identity=await api.json();
- const {error}=await supabase.from('profiles').upsert({id:session.user.id,display_name:session.user.email?.split('@')[0]||null}).select('id').single();
+ const {error}=await supabaseClient.from('profiles').upsert({id:session.user.id,display_name:session.user.email?.split('@')[0]||null}).select('id').single();
  if(error){el.textContent='API erreichbar; Datenbankfehler: '+error.message;return;}
  el.textContent='API + Datenbank verbunden · '+(identity.email||'Konto bestätigt');
  }catch(e){el.textContent='Verbindung fehlgeschlagen: '+(e.message||'Netzwerkfehler');}});
@@ -178,12 +178,12 @@ render();
 
 let dashboardMode='week';
 async function loadGearWarnings(){
- const box=$('#gear-warning'),list=$('#gear-warning-list');if(!box||!list||!supabase||!session)return;
+ const box=$('#gear-warning'),list=$('#gear-warning-list');if(!box||!list||!supabaseClient||!session)return;
  try{
   // Check recent Garmin runs even when they were imported before the gear-warning feature existed.
   const check=await fetch(cfg.apiBaseUrl+'/api/v1/garmin/gear/check',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
   const checkResult=await check.json();
-  const {data,error}=await supabase.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
+  const {data,error}=await supabaseClient.from('activities').select('activity_type,started_at,raw_data,source_activity_id').eq('source','garmin').order('started_at',{ascending:false}).limit(1000);
   if(error)throw error;
   const missing=(data||[]).filter(row=>/run/i.test(String(row.activity_type||''))&&row.raw_data?.ultracoach_gear_check?.status==='missing');
   const failed=Number(checkResult.failed_count)||0;
@@ -209,12 +209,12 @@ async function loadGearWarnings(){
 
 let fitnessRange='all';
 async function loadFitnessDevelopment(){
- const root=$('#fitness-development');if(!root||!supabase||!session)return;
+ const root=$('#fitness-development');if(!root||!supabaseClient||!session)return;
  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
  try{
   let rows=[],offset=0;
   while(true){
-   const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,avg_hr,activity_type,raw_data,source').order('started_at',{ascending:true}).range(offset,offset+999);
+   const {data,error}=await supabaseClient.from('activities').select('started_at,duration_seconds,avg_hr,activity_type,raw_data,source').order('started_at',{ascending:true}).range(offset,offset+999);
    if(error)throw error;
    rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;
   }
@@ -280,7 +280,7 @@ async function loadFitnessDevelopment(){
   renderChart();
   set('#fitness-history-note','Wöchentliche Messpunkte · tägliche Belastung wird mit 42 Tagen geglättet. '+hrCount.toLocaleString('de-DE')+' Einheiten mit Puls, '+estimatedCount.toLocaleString('de-DE')+' ohne Puls (geschätzt).');
   // Parse Garmin payloads, which may be stored as JSON objects or serialized JSON.
-  const healthResult=await supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(80);
+  const healthResult=await supabaseClient.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(80);
   if(healthResult.error)throw healthResult.error;
   const unpack=value=>{if(typeof value==='string'){try{return JSON.parse(value)}catch{return null}}return value;};
   const items=(healthResult.data||[]).flatMap(row=>{const p=unpack(row.payload);if(Array.isArray(p))return p;if(p?.data&&Array.isArray(p.data))return p.data;if(p?.hrvSummaries&&Array.isArray(p.hrvSummaries))return p.hrvSummaries;return p?[p]:[];}).filter(Boolean);
@@ -318,10 +318,10 @@ async function loadFitnessDevelopment(){
 
 async function loadPerformanceDevelopment(){
  const paceEl=$('#perf-z2-pace'),hrEl=$('#perf-z2-hr'),volEl=$('#perf-volume'),chart=$('#perf-z2-chart'),volChart=$('#perf-volume-chart'),note=$('#perf-note');
- if(!paceEl||!supabase||!session)return;
+ if(!paceEl||!supabaseClient||!session)return;
  try{
   const since=new Date(Date.now()-183*86400000).toISOString();let rows=[],offset=0;
-  while(true){const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').gte('started_at',since).order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;}
+  while(true){const {data,error}=await supabaseClient.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').gte('started_at',since).order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>10000)break;}
   const runs=rows.filter(a=>/run|running|trail_run|treadmill/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000&&Number(a.duration_seconds)>300&&Number(a.avg_hr)>0);
   const z2=runs.filter(a=>Number(a.avg_hr)<=151&&Number(a.avg_pace_seconds_per_km)>0);
   const fmtP=s=>{if(!Number.isFinite(s)||s<=0)return'–';const n=Math.round(s),m=Math.floor(n/60),sec=n%60;return m+':'+String(sec).padStart(2,'0')+' min/km';};
@@ -375,7 +375,7 @@ async function loadPerformanceDevelopment(){
 
 
 async function loadGarminMetricsDevelopment(){
- const root=$('#garmin-metrics-development');if(!root||!supabase||!session)return;
+ const root=$('#garmin-metrics-development');if(!root||!supabaseClient||!session)return;
  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
  const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
  const median=arr=>{const v=arr.filter(Number.isFinite).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:(v[m-1]+v[m])/2;};
@@ -384,7 +384,7 @@ async function loadGarminMetricsDevelopment(){
  const pace=s=>{if(!Number.isFinite(s)||s<=0)return'–';const n=Math.round(1000/s*60);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+' min/km';};
  try{
   let rows=[],offset=0;
-  while(true){const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').eq('source','garmin').order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>=10000)break;}
+  while(true){const {data,error}=await supabaseClient.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').eq('source','garmin').order('started_at',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>=10000)break;}
   const runs=rows.filter(a=>/run|running|trail_run|treadmill|ultra_run/i.test(String(a.activity_type||''))&&Number(a.distance_m)>1000);
   const recent=runs.filter(a=>Date.parse(a.started_at)>=Date.now()-90*86400000);
   const latest=key=>[...runs].reverse().find(a=>val(a,key)!=null);
@@ -417,7 +417,7 @@ async function loadGarminMetricsDevelopment(){
 
 let runningDynamicsRange='all',runningDynamicsMetric='gct';
 async function loadRunningDynamicsDevelopment(){
- const root=$('#running-dynamics-development');if(!root||!supabase||!session)return;
+ const root=$('#running-dynamics-development');if(!root||!supabaseClient||!session)return;
  const note=$('#rd-note'),chart=$('#rd-chart');
  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
  const definitions={
@@ -432,7 +432,7 @@ async function loadRunningDynamicsDevelopment(){
  try{
   let rows=[],offset=0;
   while(true){
-   const {data,error}=await supabase.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').eq('source','garmin').order('started_at',{ascending:true}).range(offset,offset+999);
+   const {data,error}=await supabaseClient.from('activities').select('started_at,duration_seconds,distance_m,avg_hr,avg_pace_seconds_per_km,elevation_gain_m,activity_type,raw_data').eq('source','garmin').order('started_at',{ascending:true}).range(offset,offset+999);
    if(error)throw error;
    rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;if(offset>=10000)break;
   }
@@ -478,7 +478,7 @@ async function loadRunningDynamicsDevelopment(){
 
 async function loadDashboard(mode=dashboardMode){
  dashboardMode=mode;
- if(!supabase||!session)return;
+ if(!supabaseClient||!session)return;
  const note=$('#dashboard-note');
  const toggle=(id,active)=>{const b=$(id);if(b){b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}};
  toggle('#stats-week',mode==='week');toggle('#stats-year',mode==='year');
@@ -500,7 +500,7 @@ async function loadDashboard(mode=dashboardMode){
   const yearStart=year+'-01-01',nextYear=(year+1)+'-01-01';
   let data=[],offset=0;
   while(true){
-   const {data:page,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m').gte('started_at',yearStart).lt('started_at',nextYear).order('started_at',{ascending:true}).range(offset,offset+999);
+   const {data:page,error}=await supabaseClient.from('activities').select('activity_type,started_at,duration_seconds,distance_m').gte('started_at',yearStart).lt('started_at',nextYear).order('started_at',{ascending:true}).range(offset,offset+999);
    if(error){if(note)note.textContent='Jahreswerte konnten nicht geladen werden: '+error.message;return;}
    data=data.concat(page||[]);
    if(!page||page.length<1000)break;
@@ -523,7 +523,7 @@ async function loadDashboard(mode=dashboardMode){
   if(note)note.textContent='Kalenderjahr '+year+' · Stand '+today.split('-').reverse().join('.')+' · '+data.length+' Aktivitäten ausgewertet.';
   return;
  }
- const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
+ const {data,error}=await supabaseClient.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
  if(error){if(note)note.textContent='Wochenwerte konnten nicht geladen werden: '+error.message;return;}
  const date=new Date(today+'T12:00:00Z');
  const day=(date.getUTCDay()+6)%7;
@@ -613,20 +613,20 @@ function renderTrainingStatus({hrv,hrvAvg,hrvPrevAvg,rhrAvg,rhrPrevAvg,sleepSeco
 }
 async function loadLoadRecovery(range=recoveryRange){
  recoveryRange=range;
- const root=$('#load-recovery');if(!root||!supabase||!session)return;
+ const root=$('#load-recovery');if(!root||!supabaseClient||!session)return;
  root.querySelectorAll('[data-recovery-range]').forEach(b=>b.classList.toggle('active',Number(b.dataset.recoveryRange)===range));
  recoveryText('#recovery-data-status','Lade Daten …');
  try{
   const now=new Date(),start=new Date(now.getTime()-range*7*86400000),startIso=start.toISOString();
   let activities=[],offset=0;
   while(true){
-   const {data,error}=await supabase.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr,raw_data').gte('started_at',startIso).order('started_at',{ascending:true}).range(offset,offset+999);
+   const {data,error}=await supabaseClient.from('activities').select('activity_type,started_at,duration_seconds,distance_m,elevation_gain_m,avg_hr,raw_data').gte('started_at',startIso).order('started_at',{ascending:true}).range(offset,offset+999);
    if(error)throw error;
    activities=activities.concat(data||[]);if(!data||data.length<1000||offset>=10000)break;offset+=1000;
   }
   const [healthResult,sleepResult]=await Promise.all([
-   supabase.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(64),
-   supabase.from('garmin_health_data').select('payload,fetched_at,period_start').eq('metric_type','sleep').order('fetched_at',{ascending:false}).limit(8)
+   supabaseClient.from('garmin_health_data').select('metric_type,period_start,payload').order('period_start',{ascending:false}).limit(64),
+   supabaseClient.from('garmin_health_data').select('payload,fetched_at,period_start').eq('metric_type','sleep').order('fetched_at',{ascending:false}).limit(8)
   ]);
   if(healthResult.error)throw healthResult.error;
   if(sleepResult.error)throw sleepResult.error;
@@ -754,10 +754,10 @@ function renderActivities(){
  }).join('');
 }
 async function loadActivities(){
- if(!supabase||!session)return;
+ if(!supabaseClient||!session)return;
  const box=$('#activity-list');if(!box)return;
  box.innerHTML='<div class="activity-empty">Aktivitäten werden geladen …</div>';
- const {data,error}=await supabase.from('activities').select('id,activity_type,started_at,distance_m,duration_seconds,avg_hr,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
+ const {data,error}=await supabaseClient.from('activities').select('id,activity_type,started_at,distance_m,duration_seconds,avg_hr,elevation_gain_m').order('started_at',{ascending:false}).limit(1000);
  if(error){box.textContent='Aktivitäten konnten nicht geladen werden: '+error.message;return;}
  activityData=data||[];
  renderActivities();
@@ -782,9 +782,9 @@ function initStrengthForm(){
 }
 async function loadStrengthActivityMatches(){
  const date=$('#strength-date')?.value,select=$('#strength-activity-match');
- if(!date||!select||!supabase||!session)return;
+ if(!date||!select||!supabaseClient||!session)return;
  const start=new Date(date+'T00:00:00').toISOString(),endDate=new Date(date+'T00:00:00');endDate.setDate(endDate.getDate()+1);
- const {data,error}=await supabase.from('activities').select('id,activity_type,started_at,duration_seconds,avg_hr,source').gte('started_at',start).lt('started_at',endDate.toISOString()).order('started_at');
+ const {data,error}=await supabaseClient.from('activities').select('id,activity_type,started_at,duration_seconds,avg_hr,source').gte('started_at',start).lt('started_at',endDate.toISOString()).order('started_at');
  if(error){select.innerHTML='<option value="">Neue UltraCoach-Einheit anlegen</option>';return;}
  const matches=(data||[]).filter(a=>/strength|weight_training|weightlifting|fitness_equipment|gym/i.test(String(a.activity_type||'')));
  select.innerHTML='<option value="">Neue UltraCoach-Einheit anlegen</option>'+matches.map(a=>{
@@ -794,14 +794,14 @@ async function loadStrengthActivityMatches(){
  if(matches.length===1)select.value=matches[0].id;
 }
 async function loadMuscleMap(){
- const box=$('#muscle-map-content');if(!box||!supabase||!session)return;
+ const box=$('#muscle-map-content');if(!box||!supabaseClient||!session)return;
  try{
   const since=new Date(Date.now()-28*86400000).toISOString();
-  const {data:workouts,error}=await supabase.from('strength_workouts').select('id,created_at').gte('created_at',since).order('created_at',{ascending:false}).limit(100);
+  const {data:workouts,error}=await supabaseClient.from('strength_workouts').select('id,created_at').gte('created_at',since).order('created_at',{ascending:false}).limit(100);
   if(error)throw error;
   const ids=(workouts||[]).map(x=>x.id);
   if(!ids.length){box.innerHTML='<p class="muted">In den letzten 28 Tagen sind noch keine strukturierten Krafttrainingssätze erfasst.</p>';$('#muscle-map-total').textContent='0 Sätze';return;}
-  const {data:sets,error:setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number').in('workout_id',ids);
+  const {data:sets,error:setError}=await supabaseClient.from('strength_sets').select('workout_id,exercise_name,set_number').in('workout_id',ids);
   if(setError)throw setError;
   const groups={Brust:0,Rücken:0,Schultern:0,Bizeps:0,Trizeps:0,Rumpf:0,Quadrizeps:0,Gesäß:0,Beinbeuger:0};
   const classify=name=>{const n=String(name||'').toLowerCase(),out=[];
@@ -827,14 +827,14 @@ async function loadMuscleMap(){
  }catch(e){box.innerHTML='<p class="muted">Muskelkarte konnte nicht geladen werden: '+escapeHtml(e.message||'Unbekannter Fehler')+'</p>';}
 }
 async function loadStrengthWorkouts(){
- const box=$('#strength-workout-list');if(!box||!supabase||!session)return;
- const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id,notes,created_at').order('created_at',{ascending:false}).limit(30);
+ const box=$('#strength-workout-list');if(!box||!supabaseClient||!session)return;
+ const {data:workouts,error}=await supabaseClient.from('strength_workouts').select('id,activity_id,notes,created_at').order('created_at',{ascending:false}).limit(30);
  if(error){box.textContent='Krafttrainings konnten nicht geladen werden: '+error.message;return;}
  if(!workouts?.length){box.innerHTML='<div class="activity-empty">Noch keine Krafttrainings erfasst.</div>';return;}
  const ids=workouts.map(w=>w.id),activityIds=workouts.map(w=>w.activity_id);
  const [{data:sets,error:setError},{data:activities,error:activityError}]=await Promise.all([
-  supabase.from('strength_sets').select('workout_id,exercise_name,exercise_order,set_number,weight_kg,repetitions').in('workout_id',ids).order('exercise_order').order('set_number'),
-  supabase.from('activities').select('id,started_at,duration_seconds,avg_hr,source').in('id',activityIds)
+  supabaseClient.from('strength_sets').select('workout_id,exercise_name,exercise_order,set_number,weight_kg,repetitions').in('workout_id',ids).order('exercise_order').order('set_number'),
+  supabaseClient.from('activities').select('id,started_at,duration_seconds,avg_hr,source').in('id',activityIds)
  ]);
  if(setError||activityError){box.textContent='Krafttrainingsdetails konnten nicht geladen werden: '+(setError||activityError).message;return;}
  const activityMap=new Map((activities||[]).map(a=>[a.id,a])),setsByWorkout=new Map();
@@ -865,11 +865,11 @@ function renderStrengthProgress(){
  history.innerHTML='<h4>Letzte Einheiten</h4>'+rows.slice(-8).reverse().map(r=>'<div class="strength-progress-row"><span>'+r.dateLabel+'</span><strong>'+(r.e1rm?fmt(r.e1rm)+' kg e1RM':fmt(r.reps)+' Wdh.')+'</strong><small>'+fmt(r.volume)+(r.weighted?' kg':' Wdh.')+' · '+r.setCount+' Sätze</small></div>').join('');
 }
 async function loadStrengthProgress(){
- const summary=$('#strength-progress-summary');if(!summary||!supabase||!session)return;summary.innerHTML='<p class="muted">Kraftfortschritt wird geladen …</p>';
- try{const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id,created_at').order('created_at',{ascending:true}).limit(500);if(error)throw error;
+ const summary=$('#strength-progress-summary');if(!summary||!supabaseClient||!session)return;summary.innerHTML='<p class="muted">Kraftfortschritt wird geladen …</p>';
+ try{const {data:workouts,error}=await supabaseClient.from('strength_workouts').select('id,activity_id,created_at').order('created_at',{ascending:true}).limit(500);if(error)throw error;
  if(!workouts?.length){strengthProgressRows=[];renderStrengthProgress();return;}
  const ids=workouts.map(w=>w.id),activityIds=workouts.map(w=>w.activity_id).filter(Boolean);
- const [{data:sets,error:setError},{data:activities,error:activityError}]=await Promise.all([supabase.from('strength_sets').select('workout_id,exercise_name,weight_kg,repetitions').in('workout_id',ids),supabase.from('activities').select('id,started_at').in('id',activityIds)]);
+ const [{data:sets,error:setError},{data:activities,error:activityError}]=await Promise.all([supabaseClient.from('strength_sets').select('workout_id,exercise_name,weight_kg,repetitions').in('workout_id',ids),supabaseClient.from('activities').select('id,started_at').in('id',activityIds)]);
  if(setError||activityError)throw setError||activityError;const activityMap=new Map((activities||[]).map(a=>[a.id,a])),dates=new Map(workouts.map(w=>[w.id,new Date(activityMap.get(w.activity_id)?.started_at||w.created_at)])),groups=new Map();
  for(const s of sets||[]){const key=s.workout_id+'|'+String(s.exercise_name||'').trim();if(!groups.has(key))groups.set(key,{workout_id:s.workout_id,exercise_name:String(s.exercise_name||'').trim(),sets:[]});groups.get(key).sets.push(s);}
  strengthProgressRows=[];for(const g of groups.values()){if(!g.exercise_name)continue;const date=dates.get(g.workout_id)||new Date(),weightedSets=g.sets.filter(s=>s.weight_kg!==null&&Number(s.weight_kg)>0&&Number(s.repetitions)>0),reps=g.sets.reduce((n,s)=>n+(Number(s.repetitions)||0),0),volume=weightedSets.length?weightedSets.reduce((n,s)=>n+Number(s.weight_kg)*Number(s.repetitions||0),0):reps,e1rm=weightedSets.filter(s=>Number(s.repetitions)<=12).reduce((m,s)=>Math.max(m,Number(s.weight_kg)*(1+Number(s.repetitions)/30)),0);
@@ -937,28 +937,28 @@ function bindStrengthEntry(){
   let activityId=$('#strength-activity-match').value,newActivity=false,workoutId=null,createdWorkout=false,backupSets=[];
   try{
    if(activityId){
-    const {data,error}=await supabase.from('activities').select('id,user_id').eq('id',activityId).single();
+    const {data,error}=await supabaseClient.from('activities').select('id,user_id').eq('id',activityId).single();
     if(error||data?.user_id!==session.user.id)throw new Error('Die ausgewählte Garmin-Einheit konnte nicht sicher zugeordnet werden.');
    }else{
     const startedAt=new Date(date+'T'+time);
     if(Number.isNaN(startedAt.getTime()))throw new Error('Datum oder Uhrzeit ist ungültig.');
     const row={user_id:session.user.id,source:'ultracoach',source_activity_id:'strength-'+crypto.randomUUID(),activity_type:'strength_training',started_at:startedAt.toISOString(),duration_seconds:durationRaw?Number(durationRaw)*60:null,distance_m:null,raw_data:{manual_strength_entry:true}};
-    const {data,error}=await supabase.from('activities').insert(row).select('id').single();
+    const {data,error}=await supabaseClient.from('activities').insert(row).select('id').single();
     if(error)throw error;activityId=data.id;newActivity=true;
    }
-   const {data:existing,error:existingError}=await supabase.from('strength_workouts').select('id').eq('activity_id',activityId).maybeSingle();
+   const {data:existing,error:existingError}=await supabaseClient.from('strength_workouts').select('id').eq('activity_id',activityId).maybeSingle();
    if(existingError)throw existingError;
    if(existing){
     workoutId=existing.id;
-    const {data:oldSets,error:backupError}=await supabase.from('strength_sets').select('exercise_name,exercise_order,set_number,weight_kg,repetitions').eq('workout_id',workoutId);
+    const {data:oldSets,error:backupError}=await supabaseClient.from('strength_sets').select('exercise_name,exercise_order,set_number,weight_kg,repetitions').eq('workout_id',workoutId);
     if(backupError)throw backupError;backupSets=oldSets||[];
-    const {error}=await supabase.from('strength_workouts').update({notes}).eq('id',workoutId);if(error)throw error;
-    const {error:deleteError}=await supabase.from('strength_sets').delete().eq('workout_id',workoutId);if(deleteError)throw deleteError;
+    const {error}=await supabaseClient.from('strength_workouts').update({notes}).eq('id',workoutId);if(error)throw error;
+    const {error:deleteError}=await supabaseClient.from('strength_sets').delete().eq('workout_id',workoutId);if(deleteError)throw deleteError;
    }else{
-    const {data,error}=await supabase.from('strength_workouts').insert({user_id:session.user.id,activity_id:activityId,notes}).select('id').single();
+    const {data,error}=await supabaseClient.from('strength_workouts').insert({user_id:session.user.id,activity_id:activityId,notes}).select('id').single();
     if(error)throw error;workoutId=data.id;createdWorkout=true;
    }
-   const {error:setsError}=await supabase.from('strength_sets').insert(sets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId})));
+   const {error:setsError}=await supabaseClient.from('strength_sets').insert(sets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId})));
    if(setsError)throw setsError;
    status.textContent='Gespeichert: '+exerciseRows.length+' Übungen, '+sets.length+' Sätze.';
    $('#strength-notes').value='';$('#strength-duration').value='';host.innerHTML='';strengthExerciseIndex=0;addStrengthExercise();
@@ -966,11 +966,11 @@ function bindStrengthEntry(){
     await syncStravaActivities({silent:true});
   }catch(error){
    if(workoutId){
-    await supabase.from('strength_sets').delete().eq('workout_id',workoutId);
-    if(createdWorkout)await supabase.from('strength_workouts').delete().eq('id',workoutId);
-    else if(backupSets.length)await supabase.from('strength_sets').insert(backupSets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId})));
+    await supabaseClient.from('strength_sets').delete().eq('workout_id',workoutId);
+    if(createdWorkout)await supabaseClient.from('strength_workouts').delete().eq('id',workoutId);
+    else if(backupSets.length)await supabaseClient.from('strength_sets').insert(backupSets.map(s=>({...s,user_id:session.user.id,workout_id:workoutId})));
    }
-   if(newActivity&&activityId)await supabase.from('activities').delete().eq('id',activityId);
+   if(newActivity&&activityId)await supabaseClient.from('activities').delete().eq('id',activityId);
    status.textContent='Speichern fehlgeschlagen: '+(error.message||'Unbekannter Fehler')+'. Die Eingaben wurden beibehalten.';
   }finally{button.disabled=false;button.textContent='Krafttraining speichern';}
  },true);
@@ -1162,7 +1162,7 @@ async function loadCoachPlanStatus(){
 }
 async function loadLatestCoachAnalysis(){
  const status=$('#coach-status'),output=$('#coach-output');
- if(!supabase||!session?.access_token||!cfg.apiBaseUrl||!output)return;
+ if(!supabaseClient||!session?.access_token||!cfg.apiBaseUrl||!output)return;
  status.textContent='Suche deine letzte gespeicherte Analyse …';
  try{
   const response=await fetch(cfg.apiBaseUrl+'/api/v1/coach/latest',{headers:{Authorization:'Bearer '+session.access_token}});
@@ -1433,12 +1433,12 @@ function rmStrengthFocus(exercises){
 }
 async function rmLoadStrengthDetails(activities){
  const ids=activities.map(a=>a.id).filter(Boolean),result=new Map();
- if(!ids.length||!supabase)return result;
- const {data:workouts,error}=await supabase.from('strength_workouts').select('id,activity_id').in('activity_id',ids);
+ if(!ids.length||!supabaseClient)return result;
+ const {data:workouts,error}=await supabaseClient.from('strength_workouts').select('id,activity_id').in('activity_id',ids);
  if(error){console.warn('RunningMattes: Kraftdetails konnten nicht geladen werden',error);return result;}
  const workoutIds=(workouts||[]).map(w=>w.id);
  if(!workoutIds.length)return result;
- const {data:sets,error:setError}=await supabase.from('strength_sets').select('workout_id,exercise_name,set_number,repetitions').in('workout_id',workoutIds).order('set_number');
+ const {data:sets,error:setError}=await supabaseClient.from('strength_sets').select('workout_id,exercise_name,set_number,repetitions').in('workout_id',workoutIds).order('set_number');
  if(setError){console.warn('RunningMattes: Kraftsätze konnten nicht geladen werden',setError);return result;}
  const workoutActivity=new Map((workouts||[]).map(w=>[w.id,w.activity_id]));
  const grouped=new Map();
