@@ -455,11 +455,14 @@ Der Ton ist klar, ruhig und direkt. Schreibe so, dass der Athlet die nächste Ha
    (/schwimm|swim/.test(wanted)&&/swim|schwimm/.test(a.type))
   ));
   if(alreadyDone)return false;
-  const start=new Date(x.date+"T"+x.start_time+":00+01:00"),finish=new Date(start.getTime()+Number(x.duration_minutes)*60000);
+  const localStart=x.date+"T"+x.start_time;
+  const naiveStart=new Date(x.date+"T"+x.start_time+":00Z");
+  const localEnd=naiveStart?new Date(naiveStart.getTime()+Number(x.duration_minutes)*60000).toISOString().slice(0,16).replace("T","T"):localStart;
+  const berlinStamp=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return "";const parts=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(d);const p=Object.fromEntries(parts.map(z=>[z.type,z.value]));return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute;};
   return !calendarShiftEvents.some(ev=>{
    if(ev.all_day)return String(x.date)>=String(ev.start).slice(0,10)&&String(x.date)<String(ev.end).slice(0,10);
-   const es=new Date(ev.start),ee=new Date(ev.end);
-   return Number.isFinite(es.getTime())&&Number.isFinite(ee.getTime())&&start<ee&&finish>es;
+   const es=berlinStamp(ev.start),ee=berlinStamp(ev.end);
+   return !!es&&!!ee&&localStart<ee&&localEnd>es;
   });
  }).slice(0,5);
  answer=answer.replace(planBlock[0],"").trim();
