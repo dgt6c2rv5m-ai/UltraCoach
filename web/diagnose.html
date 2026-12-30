@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UltraCoach – Ladeprüfung</title>
+<style>body{font:16px system-ui;background:#101923;color:#edf3f8;padding:24px;max-width:760px;margin:auto}h1{font-size:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#1d2b38;padding:14px;border-radius:10px}p{color:#b9c7d3}</style></head>
+<body><h1>UltraCoach – technische Ladeprüfung</h1><p>Build: 2026-12-30-diagnose-1. Diese Seite führt keinen Login aus und verändert keine Daten.</p><pre id="out">Prüfung läuft …</pre>
+<script>
+(async()=>{
+ const out=document.getElementById('out');
+ const urls=[
+  './',
+  './index.html',
+  './config.js',
+  './app.js?v=diagnose-20261230-1',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'
+ ];
+ const lines=[];
+ for(const url of urls){
+  try{
+   const response=await fetch(url,{cache:'no-store'});
+   const body=await response.text();
+   lines.push('URL: '+url+'\nHTTP: '+response.status+' '+response.statusText+'\nContent-Type: '+(response.headers.get('content-type')||'(fehlt)')+'\nAnfang: '+JSON.stringify(body.slice(0,180))+'\n');
+  }catch(error){lines.push('URL: '+url+'\nFETCH-FEHLER: '+(error.message||String(error))+'\n');}
+ }
+ out.textContent=lines.join('\n');
+})();
+</script></body></html>
