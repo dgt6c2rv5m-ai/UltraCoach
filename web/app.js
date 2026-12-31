@@ -1486,13 +1486,15 @@ async function rmArtwork(){
  // Draw the complete shared SVG master lockup (symbol, wordmark and claim).
  if($("#rm-show-logo").checked){
   const logoPath=mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg';
-  const logoUrl=new URL(logoPath+'?v=20261227-vector-master',import.meta.url).href;
+  const logoUrl=new URL(logoPath+'?v=20261231-native-aspect',import.meta.url).href;
   const logoImage=new Image();
   logoImage.decoding='sync';
   logoImage.src=logoUrl;
   try{await logoImage.decode();}catch{throw new Error('Das originale RunningMattes-SVG konnte nicht geladen werden: '+logoPath);}
   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
-  x.drawImage(logoImage,70,42,850,228);
+  // Preserve the new SVG's real 1140:700 viewBox ratio; never stretch the lockup.
+  const logoWidth=850,logoHeight=logoWidth*(700/1140);
+  x.drawImage(logoImage,70,42,logoWidth,logoHeight);
   x.restore();
  }
  x.font='italic 800 65px Arial';x.fillStyle=off;x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=12;const titleLines=title.match(/.{1,25}(?:\s|$)/g)||[title];let y=base+150;titleLines.slice(0,2).forEach(t=>{x.fillText(t.trim(),76,y);y+=72;});
