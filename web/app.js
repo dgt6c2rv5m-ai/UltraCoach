@@ -1464,10 +1464,10 @@ async function rmArtwork(){
   const area={x:59,y:315,w:962,h:650},pad=70;
   const cos=Math.cos(((minLat+maxLat)/2)*Math.PI/180);
   const spanX=Math.max((maxLon-minLon)*cos,1e-7),spanY=Math.max(maxLat-minLat,1e-7);
-  const scale=Math.min((area.w-pad*2)/spanX,(area.h-pad*2)/spanY);
+  const scale=Math.min((area.w-pad*2)/spanX,(area.h-pad*2)/spanY)*1.5;
   const usedW=spanX*scale,usedH=spanY*scale,cx=area.x+area.w/2,cy=area.y+area.h/2;
   const project=p=>({x:cx+(((p[1]-(minLon+maxLon)/2)*cos)*scale),y:cy-((p[0]-(minLat+maxLat)/2)*scale)});
-  x.save();x.lineCap='round';x.lineJoin='round';
+  x.save();x.globalAlpha=.5;x.lineCap='round';x.lineJoin='round';
   // A soft anthracite halo replaces the former white outline and card background.
   x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});
   x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=13;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=23;x.shadowOffsetY=5;x.stroke();
