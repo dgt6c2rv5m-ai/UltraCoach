@@ -1168,8 +1168,8 @@ function trainingSportMeta(item){
  return {icon:'🏃',label:'Laufen',kind:'run'};
 }
 function renderTrainingSessionVisual(item){
- const description=String(item.description||'').trim(),reason=String(item.reason||'').trim();
- if(!description&&!reason)return '';
+ const description=String(item.description||'').trim();
+ if(!description)return '';
  const chips=[];
  const paces=[...new Set(description.match(/\b\d{1,2}:\d{2}(?:\s*[-–]\s*\d{1,2}:\d{2})?\s*(?:min\s*\/\s*km|\/\s*km)\b/gi)||[])];
  paces.forEach(x=>chips.push({label:'Zieltempo',value:x}));
@@ -1197,9 +1197,8 @@ function renderTrainingSessionVisual(item){
  const profile=phases.length>1?'<div class="session-load-profile"><div class="session-profile-heading"><strong>Belastungsverlauf</strong><small>'+(allTimed?'Zeitanteile aus Beschreibung':'Ablauf · schematisch')+'</small></div><div class="session-profile-bar" role="img" aria-label="Chronologischer Belastungsverlauf">'+phases.map(x=>'<span class="session-profile-segment '+phaseClass[x.phase]+'" style="flex-basis:'+(allTimed?(x.minutes/totalPhaseMinutes*100).toFixed(1):100/phases.length)+'%" title="'+escapeHtml(x.phase+': '+x.text)+'"></span>').join('')+'</div><div class="session-profile-legend">'+phases.map(x=>'<span><i class="'+phaseClass[x.phase]+'"></i>'+x.phase+(allTimed?' · '+(Math.round(x.minutes*10)/10)+' min':'')+'</span>').join('')+'</div></div>':'';
  const phaseMarkup=phases.length?'<div class="session-phase-track">'+phases.map(x=>'<div class="session-phase"><span>'+phaseIcon[x.phase]+'</span><div><small>'+x.phase+'</small><p>'+escapeHtml(x.text)+'</p></div></div>').join('')+'</div>':'';
  const chipMarkup=chips.length?'<div class="session-target-chips">'+chips.map(x=>'<span class="session-target-chip"><small>'+x.label+'</small><strong>'+escapeHtml(x.value)+'</strong></span>').join('')+'</div>':'';
- const focus=reason?'<div class="session-focus"><span>◎</span><div><small>Trainingsziel</small><strong>'+escapeHtml(reason)+'</strong></div></div>':'';
- if(!profile&&!phaseMarkup&&!chipMarkup&&!focus)return '';
- return '<div class="session-visual">'+focus+chipMarkup+profile+phaseMarkup+'</div>';
+ if(!profile&&!phaseMarkup&&!chipMarkup)return '';
+ return '<div class="session-visual">'+chipMarkup+profile+phaseMarkup+'</div>';
 }
 
 function renderCalendarTrainingSchedule(schedule){
@@ -1222,11 +1221,11 @@ function renderCalendarTrainingSchedule(schedule){
   const label=d?d.toLocaleDateString('de-DE',{weekday:'short'}):'Termin';
   const dateLabel=d?d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'Datum offen';
   return '<article class="week-plan-day"><div class="week-plan-day-head"><span class="week-plan-weekday">'+escapeHtml(label)+'</span><strong>'+escapeHtml(dateLabel)+'</strong><span class="week-plan-day-total">'+(minutes?minutes+' min':items.length+' Einh.')+'</span></div><div class="week-plan-session-stack">'+items.map(item=>{
-   const meta=trainingSportMeta(item),duration=Number(item.duration_minutes)||0,description=String(item.description||'').trim(),sessionVisual=renderTrainingSessionVisual(item);
-   const detailContent=(sessionVisual||'')+(description?'<p class="session-full-description">'+escapeHtml(description)+'</p>':'')+(item.reason?'<p class="session-full-reason">'+escapeHtml(item.reason)+'</p>':'');
+   const meta=trainingSportMeta(item),duration=Number(item.duration_minutes)||0,description=String(item.description||'').trim(),reason=String(item.reason||'').trim(),sessionVisual=renderTrainingSessionVisual(item);
+   const detailContent=sessionVisual||(description?'<p class="session-full-description">'+escapeHtml(description)+'</p>':'');
    const detailMarkup=detailContent?'<details class="session-details"><summary>Trainingsdetails ansehen</summary><div class="session-details-content">'+detailContent+'</div></details>':'';
-   const shortReason=item.reason?'<p class="session-reason-preview">'+escapeHtml(item.reason)+'</p>':'';
-   return '<div class="week-plan-session '+meta.kind+'"><div class="week-plan-sport-icon" aria-hidden="true">'+meta.icon+'</div><div class="week-plan-session-copy"><div class="week-plan-session-meta"><span>'+meta.label+'</span><span>'+(item.start_time?escapeHtml(item.start_time)+' · ':'')+(duration?duration+' min':'Dauer offen')+'</span></div><h4>'+escapeHtml(item.title||'Training')+'</h4>'+shortReason+detailMarkup+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+item._index+'">In Kalender übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+item._index+'" role="status"></p></div></div>';
+   const reasonMarkup=reason?'<p class="session-reason-preview">'+escapeHtml(reason)+'</p>':'';
+   return '<div class="week-plan-session '+meta.kind+'"><div class="week-plan-sport-icon" aria-hidden="true">'+meta.icon+'</div><div class="week-plan-session-copy"><div class="week-plan-session-meta"><span>'+meta.label+'</span><span>'+(item.start_time?escapeHtml(item.start_time)+' · ':'')+(duration?duration+' min':'Dauer offen')+'</span></div><h4>'+escapeHtml(item.title||'Training')+'</h4>'+reasonMarkup+detailMarkup+'<button type="button" class="secondary calendar-schedule-save" data-calendar-schedule="'+item._index+'">In Kalender übernehmen</button><p class="calendar-schedule-status" id="calendar-schedule-status-'+item._index+'" role="status"></p></div></div>';
   }).join('')+'</div></article>';
  }).join('');
  box.innerHTML='<div class="week-plan-toolbar"><div><strong>'+groups.size+' Trainingstage</strong><span>'+currentTrainingSchedule.length+' geplante Einheiten</span></div><span class="week-plan-draft">Vorschlag · noch nicht im Kalender</span></div>'+loadMarkup+'<div class="week-plan-grid">'+days+'</div><div class="calendar-schedule-approval"><p>Einheiten bleiben Vorschläge, bis du sie bestätigst. Du kannst einzelne Termine übernehmen oder den gesamten Plan auf einmal speichern.</p><button type="button" id="calendar-approve-all">Alle Einheiten in „Training“ übernehmen</button><p id="calendar-approve-status" class="calendar-schedule-status" role="status"></p></div>';
