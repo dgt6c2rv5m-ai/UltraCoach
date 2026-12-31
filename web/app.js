@@ -1460,7 +1460,8 @@ async function rmArtwork(){
 
  if(trackData?.points?.length){
   const pts=trackData.points,lat=pts.map(p=>p[0]),lon=pts.map(p=>p[1]),minLat=Math.min(...lat),maxLat=Math.max(...lat),minLon=Math.min(...lon),maxLon=Math.max(...lon);
-  const area={x:170,y:245,w:740,h:500},pad=54;
+  // Move the GPS track lower to create clear space beneath the smaller logo.
+  const area={x:170,y:390,w:740,h:500},pad=54;
   const cos=Math.cos(((minLat+maxLat)/2)*Math.PI/180);
   const spanX=Math.max((maxLon-minLon)*cos,1e-7),spanY=Math.max(maxLat-minLat,1e-7);
   const scale=Math.min((area.w-pad*2)/spanX,(area.h-pad*2)/spanY);
@@ -1482,7 +1483,7 @@ async function rmArtwork(){
   x.save();x.fillStyle='rgba(37,40,43,.78)';x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',78,760);x.restore();
  }
 
- const base=690;
+ const base=850;
  // Draw the complete shared SVG master lockup (symbol, wordmark and claim).
  if($("#rm-show-logo").checked){
   const logoPath=mono?'./assets/runningmattes-logo-mono.svg':'./assets/runningmattes-logo.svg';
@@ -1493,7 +1494,7 @@ async function rmArtwork(){
   try{await logoImage.decode();}catch{throw new Error('Das originale RunningMattes-SVG konnte nicht geladen werden: '+logoPath);}
   x.save();x.shadowColor='rgba(0,0,0,.48)';x.shadowBlur=22;x.shadowOffsetY=3;
   // Preserve the new SVG's real 1140:700 viewBox ratio; never stretch the lockup.
-  const logoWidth=850,logoHeight=logoWidth*(700/1140);
+  const logoWidth=425,logoHeight=logoWidth*(700/1140);
   x.drawImage(logoImage,70,42,logoWidth,logoHeight);
   x.restore();
  }
