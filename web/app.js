@@ -1469,14 +1469,14 @@ async function rmArtwork(){
   x.save();x.lineCap='round';x.lineJoin='round';
   // A soft anthracite halo replaces the former white outline and card background.
   x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});
-  x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=30;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=34;x.shadowOffsetY=5;x.stroke();
+  x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=20;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=23;x.shadowOffsetY=5;x.stroke();
   x.shadowBlur=0;x.shadowOffsetY=0;
   const edge=x.createLinearGradient(area.x,area.y,area.x+area.w,area.y+area.h);
   edge.addColorStop(0,'rgba(37,40,43,.98)');edge.addColorStop(.5,'rgba(59,62,65,.82)');edge.addColorStop(1,'rgba(37,40,43,.98)');
   x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=edge;x.lineWidth=20;x.stroke();
   x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=orange;x.lineWidth=10;x.stroke();
   const first=project(pts[0]),last=project(pts[pts.length-1]);
-  for(const [q,color] of [[first,off],[last,orange]]){x.beginPath();x.arc(q.x,q.y,10,0,Math.PI*2);x.fillStyle=color;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=18;x.fill();}
+  for(const [q,color] of [[first,off],[last,orange]]){x.beginPath();x.arc(q.x,q.y,7,0,Math.PI*2);x.fillStyle=color;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=18;x.fill();}
   x.restore();
  }else if(trackEnabled&&!dayMode){
   x.save();x.fillStyle='rgba(37,40,43,.78)';x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',78,760);x.restore();
