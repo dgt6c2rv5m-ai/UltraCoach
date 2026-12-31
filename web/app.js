@@ -1461,7 +1461,7 @@ async function rmArtwork(){
  if(trackData?.points?.length){
   const pts=trackData.points,lat=pts.map(p=>p[0]),lon=pts.map(p=>p[1]),minLat=Math.min(...lat),maxLat=Math.max(...lat),minLon=Math.min(...lon),maxLon=Math.max(...lon);
   // Move the GPS track lower to create clear space beneath the smaller logo.
-  const area={x:170,y:390,w:740,h:500},pad=54;
+  const area={x:59,y:315,w:962,h:650},pad=70;
   const cos=Math.cos(((minLat+maxLat)/2)*Math.PI/180);
   const spanX=Math.max((maxLon-minLon)*cos,1e-7),spanY=Math.max(maxLat-minLat,1e-7);
   const scale=Math.min((area.w-pad*2)/spanX,(area.h-pad*2)/spanY);
@@ -1470,14 +1470,14 @@ async function rmArtwork(){
   x.save();x.lineCap='round';x.lineJoin='round';
   // A soft anthracite halo replaces the former white outline and card background.
   x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});
-  x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=20;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=23;x.shadowOffsetY=5;x.stroke();
+  x.strokeStyle='rgba(37,40,43,.88)';x.lineWidth=13;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=23;x.shadowOffsetY=5;x.stroke();
   x.shadowBlur=0;x.shadowOffsetY=0;
   const edge=x.createLinearGradient(area.x,area.y,area.x+area.w,area.y+area.h);
   edge.addColorStop(0,'rgba(37,40,43,.98)');edge.addColorStop(.5,'rgba(59,62,65,.82)');edge.addColorStop(1,'rgba(37,40,43,.98)');
-  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=edge;x.lineWidth=20;x.stroke();
-  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=orange;x.lineWidth=10;x.stroke();
+  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=edge;x.lineWidth=13;x.stroke();
+  x.beginPath();pts.forEach((p,i)=>{const q=project(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});x.strokeStyle=orange;x.lineWidth=5;x.stroke();
   const first=project(pts[0]),last=project(pts[pts.length-1]);
-  for(const [q,color] of [[first,off],[last,orange]]){x.beginPath();x.arc(q.x,q.y,7,0,Math.PI*2);x.fillStyle=color;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=18;x.fill();}
+  for(const [q,color] of [[first,off],[last,orange]]){x.beginPath();x.arc(q.x,q.y,9,0,Math.PI*2);x.fillStyle=color;x.shadowColor='rgba(37,40,43,.95)';x.shadowBlur=18;x.fill();}
   x.restore();
  }else if(trackEnabled&&!dayMode){
   x.save();x.fillStyle='rgba(37,40,43,.78)';x.font='600 17px Arial';x.fillText('GPS-Track nicht verfügbar',78,760);x.restore();
