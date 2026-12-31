@@ -607,3 +607,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Final responsive guard: weekly overview is always one column on phones and small tablets */
 @media(max-width:760px){#calendar-training-schedule .week-plan-grid{grid-template-columns:minmax(0,1fr)!important}#calendar-training-schedule .week-plan-day{width:100%;min-width:0}#calendar-training-schedule .week-plan-session-copy{min-width:0}}
+
+/* Muscle map: two clearly separated anatomical views */
+.muscle-map-content{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(160px,.85fr);gap:14px;align-items:start}
+.muscle-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.muscle-view-card{min-width:0;padding:10px 6px 8px;border:1px solid rgba(174,207,229,.16);border-radius:15px;background:linear-gradient(180deg,rgba(34,57,78,.65),rgba(7,17,29,.42));text-align:center}
+.muscle-view-title{display:flex;flex-direction:column;gap:3px;align-items:center;color:#edf5fa;font-size:10px;font-weight:800;letter-spacing:1px}
+.muscle-view-title small{font-size:10px;font-weight:500;letter-spacing:0;color:#9eb4c6}
+.muscle-body-view{display:block;width:100%;height:auto;max-height:300px;margin:6px auto 0;filter:drop-shadow(0 8px 14px rgba(0,0,0,.2))}
+@media(max-width:600px){.muscle-map-content{grid-template-columns:1fr}.muscle-views{gap:7px}.muscle-view-card{padding:9px 3px 6px}.muscle-body-view{max-height:260px}.muscle-legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
