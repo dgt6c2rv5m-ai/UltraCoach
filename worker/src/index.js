@@ -700,8 +700,8 @@ function findCommute(a,events){
  const end=start+duration*1000,candidates=[];
  for(const e of events){if(!e.start?.dateTime||!e.end?.dateTime)continue;const ss=Date.parse(e.start.dateTime),se=Date.parse(e.end.dateTime);if(!Number.isFinite(ss)||!Number.isFinite(se)||se<=ss)continue;
   const before=ss-end,after=start-se;
-  if(before>=-600000&&before<=9000000)candidates.push({dir:"to",delta:Math.max(0,before)});
-  if(after>=-600000&&after<=9000000)candidates.push({dir:"from",delta:Math.max(0,after)});
+  if(before>=-2700000&&before<=9000000)candidates.push({dir:"to",delta:Math.max(0,before)});
+  if(after>=-2700000&&after<=9000000)candidates.push({dir:"from",delta:Math.max(0,after)});
  }
  candidates.sort((x,y)=>x.delta-y.delta);
  if(!candidates.length||(candidates.length>1&&candidates[0].dir!==candidates[1].dir&&candidates[1].delta-candidates[0].delta<1200000))return null;
